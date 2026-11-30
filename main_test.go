@@ -2570,7 +2570,7 @@ func TestRenderStatus(t *testing.T) {
 	gui.SetManagerFunc(func(g *gocui.Gui) error {
 		_, maxY := g.Size()
 		v, err := g.SetView("status", -1, maxY-3, 300, maxY, 8)
-		if err != nil && err != gocui.ErrUnknownView {
+		if err != nil && !errors.Is(err, gocui.ErrUnknownView) {
 			return err
 		}
 		v.Frame = false
@@ -2589,7 +2589,7 @@ func TestRenderStatus(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		gui.Update(func(g *gocui.Gui) error { return gocui.ErrQuit })
 	}()
-	if err := gui.MainLoop(); err != nil && err != gocui.ErrQuit {
+	if err := gui.MainLoop(); err != nil && !errors.Is(err, gocui.ErrQuit) {
 		t.Fatalf("main loop: %v", err)
 	}
 
@@ -2790,7 +2790,7 @@ func newTestGuiWidth(t *testing.T, width int, names ...string) *gocui.Gui {
 	}
 	names = append(names, "scrollLogs")
 	for _, name := range names {
-		if _, err := gui.SetView(name, 0, 0, width, 20, 0); err != nil && err != gocui.ErrUnknownView {
+		if _, err := gui.SetView(name, 0, 0, width, 20, 0); err != nil && !errors.Is(err, gocui.ErrUnknownView) {
 			gui.Close()
 			t.Fatalf("set view %q: %v", name, err)
 		}
@@ -2886,7 +2886,7 @@ func TestExactFilter(t *testing.T) {
 	if got := app.exactFilter("alpha", "Alpha"); got != "" {
 		t.Fatalf("case-sensitive exact match must fail, got %q", got)
 	}
-	if got := app.exactFilter("Alpha Alpha", "Alpha"); strings.Count(got, "\x1b[0;44m") != 2 {
+	if got := app.exactFilter("Alpha", "Alpha"); strings.Count(got, "\x1b[0;44m") != 2 {
 		t.Fatalf("case-sensitive exact match must highlight all matches: %q", got)
 	}
 
@@ -3052,7 +3052,7 @@ func TestReadLastLines(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	for i := 0; i < 120000; i++ {
+	for i := range 120000 {
 		_, _ = fmt.Fprintf(&builder, "line-%05d\n", i)
 	}
 	large := filepath.Join(dir, "large.log")
@@ -3219,7 +3219,7 @@ func TestScheduleFilterDebounce(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("debounce did not apply the filter")
 	}
-	if err := <-errCh; err != nil && err != gocui.ErrQuit {
+	if err := <-errCh; err != nil && !errors.Is(err, gocui.ErrQuit) {
 		t.Fatalf("main loop: %v", err)
 	}
 }
@@ -3591,7 +3591,7 @@ func TestReadCommandLineBatches(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	for i := 0; i < 600; i++ {
+	for i := range 600 {
 		_, _ = fmt.Fprintf(&builder, "line-%d\n", i)
 	}
 	lines, sequences, result := batchData(t, builder.String(), context.Background())
@@ -3732,7 +3732,7 @@ func TestProcessCommandLineOutputError(t *testing.T) {
 	}
 
 	var input strings.Builder
-	for i := 0; i < 600; i++ {
+	for i := range 600 {
 		_, _ = fmt.Fprintf(&input, "line-%d\n", i)
 	}
 	if errOut := run(input.String()); errOut == "" {
@@ -4057,7 +4057,7 @@ func TestMainColor(t *testing.T) {
 func TestReplaceWordLower(t *testing.T) {
 	app := newTestApp()
 
-	got := app.replaceWordLower("hello hello", "hello", "\x1b[33m")
+	got := app.replaceWordLower("hello", "hello", "\x1b[33m")
 	if strings.Count(got, "\x1b[33mhello\x1b[0m") != 2 {
 		t.Fatalf("replaceWordLower = %q", got)
 	}

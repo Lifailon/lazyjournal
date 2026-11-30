@@ -10571,7 +10571,7 @@ func clearANSI(text string) string {
 	inSequence := false
 	// Побайтово сканируем весь текст и ищем начало и конец ANSI-последовательности
 	// for _, currentByte := range []byte(text) {
-	for i := 0; i < len(text); i++ {
+	for i := range len(text) {
 		currentByte := text[i]
 		// 0x1b - это ESC-символ (\x1b или \033)
 		if currentByte == 0x1b {
