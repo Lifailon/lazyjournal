@@ -1,0 +1,23 @@
+# Overriding settings for web browser access
+services:
+  lazyjournal:
+    # Forward a port for web mode
+    ports:
+      - 5555:5555
+    environment:
+      # Enable web mode
+      - TTYD=true
+      - PORT=5555
+      # Theme and font size (default values)
+      - BACKGROUND="#1e1e2e"
+      - FOREGROUND="#cdd6f4"
+      - FONT_SIZE=14
+      # Credentials for basic authentication (optional)
+      # - USERNAME=admin
+      # - PASSWORD=admin
+      # Enable SSL (optional)
+      # - CERT=/certs/lazyjournal.crt
+      # - KEY=/certs/lazyjournal.key
+    # When using SSL, certificates must be mounted into the container
+    # volumes:
+    #   - ./certs:/certs
