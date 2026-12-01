@@ -75,22 +75,50 @@ type Settings struct {
 	ColorActionsDisable string `yaml:"colorActionsDisable"`
 }
 
+// StyleAttributes поддерживает в YAML как одиночную строку ("green"), так и список атрибутов ([green, bold])
+type StyleAttributes []string
+
+func (s *StyleAttributes) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind == yaml.ScalarNode {
+		var single string
+		if err := value.Decode(&single); err != nil {
+			return err
+		}
+		if single == "" {
+			*s = nil
+			return nil
+		}
+		*s = StyleAttributes{single}
+		return nil
+	}
+	var list []string
+	if err := value.Decode(&list); err != nil {
+		return err
+	}
+	*s = StyleAttributes(list)
+	return nil
+}
+
+func (s StyleAttributes) String() string {
+	return strings.Join(s, ", ")
+}
+
 // Структура доступных параметров для настройки интерфейса (#37)
 type Interface struct {
-	SystemLogList           string `yaml:"systemLogList"`
-	FileLogList             string `yaml:"fileLogList"`
-	ContainerLogList        string `yaml:"containerLogList"`
-	SinceDateFilterMode     string `yaml:"sinceDateFilterMode"`
-	UntilDateFilterMode     string `yaml:"untilDateFilterMode"`
-	ForegroundColor         string `yaml:"foregroundColor"`
-	BackgroundColor         string `yaml:"backgroundColor"`
-	SelectedForegroundColor string `yaml:"selectedForegroundColor"`
-	SelectedBackgroundColor string `yaml:"selectedBackgroundColor"`
-	FrameColor              string `yaml:"frameColor"`
-	TitleColor              string `yaml:"titleColor"`
-	SelectedFrameColor      string `yaml:"selectedFrameColor"`
-	SelectedTitleColor      string `yaml:"selectedTitleColor"`
-	ErrorColor              string `yaml:"errorColor"`
+	SystemLogList           string          `yaml:"systemLogList"`
+	FileLogList             string          `yaml:"fileLogList"`
+	ContainerLogList        string          `yaml:"containerLogList"`
+	SinceDateFilterMode     string          `yaml:"sinceDateFilterMode"`
+	UntilDateFilterMode     string          `yaml:"untilDateFilterMode"`
+	ForegroundColor         string          `yaml:"foregroundColor"`
+	BackgroundColor         string          `yaml:"backgroundColor"`
+	SelectedForegroundColor string          `yaml:"selectedForegroundColor"`
+	SelectedBackgroundColor string          `yaml:"selectedBackgroundColor"`
+	FrameColor              string          `yaml:"frameColor"`
+	TitleColor              string          `yaml:"titleColor"`
+	SelectedFrameColor      string          `yaml:"selectedFrameColor"`
+	SelectedTitleColor      StyleAttributes `yaml:"selectedTitleColor"`
+	ErrorColor              string          `yaml:"errorColor"`
 }
 
 // Структура доступных сочетаний клавиш для переопределения (#23)
@@ -1035,6 +1063,33 @@ var mapColorFromConfig = map[string]gocui.Attribute{
 	"white":   gocui.ColorWhite,
 }
 
+// Статический массив для сопоставления атрибутов стиля текста в конфигурации с атрибутами gocui
+var mapAttrFromConfig = map[string]gocui.Attribute{
+	"bold":          gocui.AttrBold,
+	"underline":     gocui.AttrUnderline,
+	"reverse":       gocui.AttrReverse,
+	"italic":        gocui.AttrItalic,
+	"dim":           gocui.AttrDim,
+	"blink":         gocui.AttrBlink,
+	"strikethrough": gocui.AttrStrikeThrough,
+}
+
+func parseColorStyle(values StyleAttributes, defaultColor gocui.Attribute) gocui.Attribute {
+	color := defaultColor
+	var style gocui.Attribute
+	for _, raw := range values {
+		token := strings.ToLower(strings.TrimSpace(raw))
+		if c, ok := mapColorFromConfig[token]; ok {
+			color = c
+			continue
+		}
+		if a, ok := mapAttrFromConfig[token]; ok {
+			style |= a
+		}
+	}
+	return color | style
+}
+
 // Функция получения списка всех доступных полей в журналах или списка загрузкок системы для проверки значения флага
 func (app *App) journalCheck(mode string) ([]string, error) {
 	var flag string
@@ -1761,11 +1816,7 @@ func runGoCui(mock bool) {
 		app.selectedFrameColor = gocui.ColorGreen
 	}
 
-	lowerSelectedTitleColor := strings.ToLower(config.Interface.SelectedTitleColor)
-	app.selectedTitleColor, ok = mapColorFromConfig[lowerSelectedTitleColor]
-	if !ok {
-		app.selectedTitleColor = gocui.ColorGreen
-	}
+	app.selectedTitleColor = parseColorStyle(config.Interface.SelectedTitleColor, gocui.ColorGreen)
 
 	lowerErrorColor := strings.ToLower(config.Interface.ErrorColor)
 	app.errorColor, ok = mapColorFromConfig[lowerErrorColor]

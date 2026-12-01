@@ -49,6 +49,7 @@ interface:
   frameColor: default
   titleColor: default
   selectedFrameColor: green
+  # Supports a single color or a list of color and text attributes (bold, underline, reverse, italic, dim, blink, strikethrough), e.g. [green, bold]
   selectedTitleColor: green
   errorColor: red
 
