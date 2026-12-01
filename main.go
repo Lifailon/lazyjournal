@@ -1096,6 +1096,65 @@ func parseColorStyle(values StyleAttributes, defaultColor, inheritedFg gocui.Att
 	return color | style
 }
 
+func (app *App) applyInterfaceColors(cfg Interface) {
+	var ok bool
+
+	lowerForegroundColor := strings.ToLower(cfg.ForegroundColor)
+	app.foregroundColor, ok = mapColorFromConfig[lowerForegroundColor]
+	// Если значение не найдено в массиве mapColorFromConfig, присваиваем значение по умолчанию
+	if !ok {
+		app.foregroundColor = gocui.ColorDefault
+	}
+
+	lowerBackgroundColor := strings.ToLower(cfg.BackgroundColor)
+	app.backgroundColor, ok = mapColorFromConfig[lowerBackgroundColor]
+	if !ok {
+		app.backgroundColor = gocui.ColorDefault
+	}
+
+	lowerSelectedForegroundColor := strings.ToLower(cfg.SelectedForegroundColor)
+	app.selectedForegroundColor, ok = mapColorFromConfig[lowerSelectedForegroundColor]
+	if !ok {
+		app.selectedForegroundColor = gocui.ColorBlack
+	}
+
+	lowerSelectedBackgroundColor := strings.ToLower(cfg.SelectedBackgroundColor)
+	app.selectedBackgroundColor, ok = mapColorFromConfig[lowerSelectedBackgroundColor]
+	if !ok {
+		app.selectedBackgroundColor = gocui.ColorGreen
+	}
+
+	lowerFrameColor := strings.ToLower(cfg.FrameColor)
+	app.frameColor, ok = mapColorFromConfig[lowerFrameColor]
+	if !ok {
+		app.frameColor = gocui.ColorDefault
+	}
+
+	lowerTitleColor := strings.ToLower(cfg.TitleColor)
+	app.titleColor, ok = mapColorFromConfig[lowerTitleColor]
+	if !ok {
+		app.titleColor = gocui.ColorDefault
+	}
+
+	lowerSelectedFrameColor := strings.ToLower(cfg.SelectedFrameColor)
+	app.selectedFrameColor, ok = mapColorFromConfig[lowerSelectedFrameColor]
+	if !ok {
+		app.selectedFrameColor = gocui.ColorGreen
+	}
+
+	app.selectedTitleColor = parseColorStyle(cfg.SelectedTitleColor, gocui.ColorGreen, app.foregroundColor)
+
+	lowerErrorColor := strings.ToLower(cfg.ErrorColor)
+	app.errorColor, ok = mapColorFromConfig[lowerErrorColor]
+	if !ok {
+		app.errorColor = gocui.ColorRed
+	}
+
+	app.journalListFrameColor = app.frameColor
+	app.fileSystemFrameColor = app.frameColor
+	app.dockerFrameColor = app.frameColor
+}
+
 // Функция получения списка всех доступных полей в журналах или списка загрузкок системы для проверки значения флага
 func (app *App) journalCheck(mode string) ([]string, error) {
 	var flag string
@@ -1776,63 +1835,7 @@ func runGoCui(mock bool) {
 	}
 
 	// Извлекаем цвета из конфигурации для покраски интерфейса
-
-	var ok bool
-
-	lowerForegroundColor := strings.ToLower(config.Interface.ForegroundColor)
-	app.foregroundColor, ok = mapColorFromConfig[lowerForegroundColor]
-	// Если значение не найдено в массиве mapColorFromConfig, присваиваем значение по умолчанию
-	if !ok {
-		app.foregroundColor = gocui.ColorDefault
-	}
-
-	lowerBackgroundColor := strings.ToLower(config.Interface.BackgroundColor)
-	app.backgroundColor, ok = mapColorFromConfig[lowerBackgroundColor]
-	if !ok {
-		app.backgroundColor = gocui.ColorDefault
-	}
-
-	lowerSelectedForegroundColor := strings.ToLower(config.Interface.SelectedForegroundColor)
-	app.selectedForegroundColor, ok = mapColorFromConfig[lowerSelectedForegroundColor]
-	if !ok {
-		app.selectedForegroundColor = gocui.ColorBlack
-	}
-
-	lowerSelectedBackgroundColor := strings.ToLower(config.Interface.SelectedBackgroundColor)
-	app.selectedBackgroundColor, ok = mapColorFromConfig[lowerSelectedBackgroundColor]
-	if !ok {
-		app.selectedBackgroundColor = gocui.ColorGreen
-	}
-
-	lowerFrameColor := strings.ToLower(config.Interface.FrameColor)
-	app.frameColor, ok = mapColorFromConfig[lowerFrameColor]
-	if !ok {
-		app.frameColor = gocui.ColorDefault
-	}
-
-	lowerTitleColor := strings.ToLower(config.Interface.TitleColor)
-	app.titleColor, ok = mapColorFromConfig[lowerTitleColor]
-	if !ok {
-		app.titleColor = gocui.ColorDefault
-	}
-
-	lowerSelectedFrameColor := strings.ToLower(config.Interface.SelectedFrameColor)
-	app.selectedFrameColor, ok = mapColorFromConfig[lowerSelectedFrameColor]
-	if !ok {
-		app.selectedFrameColor = gocui.ColorGreen
-	}
-
-	app.selectedTitleColor = parseColorStyle(config.Interface.SelectedTitleColor, gocui.ColorGreen, app.foregroundColor)
-
-	lowerErrorColor := strings.ToLower(config.Interface.ErrorColor)
-	app.errorColor, ok = mapColorFromConfig[lowerErrorColor]
-	if !ok {
-		app.errorColor = gocui.ColorRed
-	}
-
-	app.journalListFrameColor = app.frameColor
-	app.fileSystemFrameColor = app.frameColor
-	app.dockerFrameColor = app.frameColor
+	app.applyInterfaceColors(config.Interface)
 
 	// Определяем переменные и массивы для покраски вывода
 
