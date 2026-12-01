@@ -1886,8 +1886,8 @@ func TestMoveCursorUp(t *testing.T) {
 	app := newTestApp()
 	g := newTestGui(t, "sshManager")
 	v, _ := g.View("sshManager")
-	fmt.Fprintln(v, "line0")
-	fmt.Fprintln(v, "line1")
+	_, _ = fmt.Fprintln(v, "line0")
+	_, _ = fmt.Fprintln(v, "line1")
 	_ = v.SetCursor(0, 1)
 	if err := app.moveCursorUp(g, v); err != nil {
 		t.Fatal(err)
@@ -1904,8 +1904,8 @@ func TestMoveCursorDown(t *testing.T) {
 	app := newTestApp()
 	g := newTestGui(t, "sshManager")
 	v, _ := g.View("sshManager")
-	fmt.Fprintln(v, "line0")
-	fmt.Fprintln(v, "line1")
+	_, _ = fmt.Fprintln(v, "line0")
+	_, _ = fmt.Fprintln(v, "line1")
 	_ = v.SetCursor(0, 0)
 
 	if err := app.moveCursorDown(g, v); err != nil {
@@ -2048,7 +2048,7 @@ func TestSSHExec(t *testing.T) {
 	}
 
 	t.Run("ssh nil ctx", func(t *testing.T) {
-		cmd := sshExec(nil, true, []string{"-p", "22", "user@host"}, "journalctl", "--no-pager", "-n", "100")
+		cmd := sshExec(context.TODO(), true, []string{"-p", "22", "user@host"}, "journalctl", "--no-pager", "-n", "100")
 		want := []string{"ssh", "-p", "22", "user@host", "'journalctl' '--no-pager' '-n' '100'"}
 		if strings.Join(cmd.Args, " ") != strings.Join(want, " ") {
 			t.Fatalf("Args = %v, want %v", cmd.Args, want)
@@ -2064,7 +2064,7 @@ func TestSSHExec(t *testing.T) {
 	})
 
 	t.Run("ssh quoting spaces and glob", func(t *testing.T) {
-		cmd := sshExec(nil, true, []string{"sudo", "user@host"}, "find", "/var/log", "-name", "*.log")
+		cmd := sshExec(context.TODO(), true, []string{"sudo", "user@host"}, "find", "/var/log", "-name", "*.log")
 		want := []string{"ssh", "sudo", "user@host", "'find' '/var/log' '-name' '*.log'"}
 		if strings.Join(cmd.Args, " ") != strings.Join(want, " ") {
 			t.Fatalf("Args = %v, want %v", cmd.Args, want)
@@ -2072,7 +2072,7 @@ func TestSSHExec(t *testing.T) {
 	})
 
 	t.Run("ssh single quote escaping", func(t *testing.T) {
-		cmd := sshExec(nil, true, nil, "sh", "-c", "echo 'hi'")
+		cmd := sshExec(context.TODO(), true, nil, "sh", "-c", "echo 'hi'")
 		want := []string{"ssh", "'sh' '-c' 'echo '\\''hi'\\'''"}
 		if strings.Join(cmd.Args, " ") != strings.Join(want, " ") {
 			t.Fatalf("Args = %v, want %v", cmd.Args, want)
@@ -2082,7 +2082,7 @@ func TestSSHExec(t *testing.T) {
 	t.Run("ssh does not mutate options", func(t *testing.T) {
 		opts := make([]string, 1, 4)
 		opts[0] = "user@host"
-		_ = sshExec(nil, true, opts, "uname", "-s")
+		_ = sshExec(context.TODO(), true, opts, "uname", "-s")
 		if len(opts) != 1 || opts[0] != "user@host" {
 			t.Fatalf("sshOptions mutated: %v", opts)
 		}
@@ -2093,7 +2093,7 @@ func TestSSHExec(t *testing.T) {
 func TestAppSSHExec(t *testing.T) {
 	t.Run("local", func(t *testing.T) {
 		app := &App{sshMode: false}
-		cmd := app.sshExec(nil, "uname", "-s")
+		cmd := app.sshExec(context.TODO(), "uname", "-s")
 		want := []string{"uname", "-s"}
 		if strings.Join(cmd.Args, " ") != strings.Join(want, " ") {
 			t.Fatalf("Args = %v, want %v", cmd.Args, want)
@@ -2102,7 +2102,7 @@ func TestAppSSHExec(t *testing.T) {
 
 	t.Run("ssh", func(t *testing.T) {
 		app := &App{sshMode: true, sshOptions: []string{"user@host"}}
-		cmd := app.sshExec(nil, "uname", "-s")
+		cmd := app.sshExec(context.TODO(), "uname", "-s")
 		want := []string{"ssh", "user@host", "'uname' '-s'"}
 		if strings.Join(cmd.Args, " ") != strings.Join(want, " ") {
 			t.Fatalf("Args = %v, want %v", cmd.Args, want)
@@ -4251,14 +4251,7 @@ func TestParseConfig(t *testing.T) {
 
 func TestGetConfig(t *testing.T) {
 	dir := t.TempDir()
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = os.Chdir(old) }()
+	t.Chdir(dir)
 
 	if err := os.WriteFile(filepath.Join(dir, "config.yml"), []byte("settings:\n  loggingType: \"json\"\n"), 0o644); err != nil {
 		t.Fatal(err)

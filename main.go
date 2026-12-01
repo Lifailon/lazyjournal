@@ -1048,7 +1048,7 @@ func (app *App) journalCheck(mode string) ([]string, error) {
 	case "boots":
 		flag = "--list-boots"
 	}
-	cmd := app.sshExec(nil, cli, "--no-pager", flag)
+	cmd := app.sshExec(context.TODO(), cli, "--no-pager", flag)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", string(output), err)
@@ -1837,10 +1837,9 @@ func runGoCui(mock bool) {
 	// Включаем режим ssh и заполняем параметры (включая sudo и другие стандартные опции ssh подключения)
 	// Инициализация выполняется до проверки флагов journald
 
-	var composeVer *exec.Cmd
 	// This probe is only needed by the TUI. Keeping it out of command-line mode
 	// avoids starting Docker while processing piped input.
-	composeVer = app.sshExec(nil, "docker", "compose", "version")
+	composeVer := app.sshExec(context.TODO(), "docker", "compose", "version")
 	_, composeErr := composeVer.Output()
 	if composeErr != nil {
 		app.dockerCompose = "docker-compose"
@@ -2153,7 +2152,7 @@ func parseDateFromName(name string) time.Time {
 func (app *App) loadServices(journalName string) {
 	app.journals = nil
 	// Проверка, что в системе установлена и поддерживается утилита journalctl
-	checkJournald := app.sshExec(nil, "journalctl", "--version")
+	checkJournald := app.sshExec(context.TODO(), "journalctl", "--version")
 	// Проверяем на ошибки (очищаем список служб, отключаем курсор и выводим ошибку)
 	if app.logging {
 		slog.Info(checkJournald.String(), "action", "Check the binary")
@@ -2182,10 +2181,10 @@ func (app *App) loadServices(journalName string) {
 		var unitsList *exec.Cmd
 		var unitTypeFlag = "--type=" + app.unitType // "service,timer,scope,socket,mount" (default: service)
 		if journalName == "systemUnits" {
-			unitsList = app.sshExec(nil,
+			unitsList = app.sshExec(context.TODO(),
 				"systemctl", "list-units", "--all", unitTypeFlag, "--no-legend", "--no-pager", "--output=json")
 		} else {
-			unitsList = app.sshExec(nil,
+			unitsList = app.sshExec(context.TODO(),
 				"systemctl", "--user", "list-units", "--all", unitTypeFlag, "--no-legend", "--no-pager", "--output=json")
 		}
 		if app.logging {
@@ -2243,7 +2242,7 @@ func (app *App) loadServices(journalName string) {
 			}
 		}
 		// (2) Получаем список всех юнит-файлов для извлечения статуса автозагрузки и отключенных сервисов
-		unitFilesList := app.sshExec(nil,
+		unitFilesList := app.sshExec(context.TODO(),
 			"systemctl", "list-unit-files", unitTypeFlag, "--all", "--no-legend", "--no-pager", "--output=json", "--state=enabled,disabled")
 		if app.logging {
 			var logSource string
@@ -2346,7 +2345,7 @@ func (app *App) loadServices(journalName string) {
 		})
 		// journalctl -n 1 -o json | jq keys
 		var fieldFlag = "--field=" + app.journalField // SYSLOG_IDENTIFIER/_UID/_PID/_COMM/_EXE/_CMDLINE
-		cmd := app.sshExec(nil, "journalctl", "--no-pager", fieldFlag)
+		cmd := app.sshExec(context.TODO(), "journalctl", "--no-pager", fieldFlag)
 		if app.logging {
 			slog.Info(cmd.String(), "action", "Loading the system journals")
 		}
@@ -2392,7 +2391,7 @@ func (app *App) loadServices(journalName string) {
 	// Kernel boot list from journald
 	case "kernelBoot":
 		// Получаем список загрузок системы
-		cmd := app.sshExec(nil, "journalctl", "--list-boots", "-o", "json")
+		cmd := app.sshExec(context.TODO(), "journalctl", "--list-boots", "-o", "json")
 		if app.logging {
 			slog.Info(cmd.String(), "action", "Loading the kernel boot")
 		}
@@ -2490,7 +2489,7 @@ func (app *App) loadServices(journalName string) {
 	// Audit rules keys from auditd
 	case "auditd":
 		// Получаем список правил
-		cmd := app.sshExec(nil, "auditctl", "-l")
+		cmd := app.sshExec(context.TODO(), "auditctl", "-l")
 		if app.logging {
 			slog.Info(cmd.String(), "action", "Loading the audit rules keys")
 		}
@@ -2821,7 +2820,7 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		} else {
 			serviceName = app.lastBootId
 		}
-		cmd := app.sshExec(nil, "ausearch", "-k", serviceName, "--format", "interpret")
+		cmd := app.sshExec(context.TODO(), "ausearch", "-k", serviceName, "--format", "interpret")
 		if app.logging {
 			slog.Info(cmd.String(), "action", "Reading logs from audit rules keys")
 		}
@@ -2852,7 +2851,7 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		} else {
 			boot_id = app.lastBootId
 		}
-		cmd := app.sshExec(nil, "journalctl", "-k", "-b", boot_id, "--no-pager", "-n", app.logViewCount)
+		cmd := app.sshExec(context.TODO(), "journalctl", "-k", "-b", boot_id, "--no-pager", "-n", app.logViewCount)
 		if app.logging {
 			slog.Info(cmd.String(), "action", "Reading logs from kernel boot")
 		}
@@ -2876,7 +2875,7 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		var cmd *exec.Cmd
 		args := app.buildJournaldArgs(selectUnits, serviceName)
 		// Проверяем режим работы и формируем команду для выполнения
-		cmd = app.sshExec(nil, "journalctl", args...)
+		cmd = app.sshExec(context.TODO(), "journalctl", args...)
 		if app.logging {
 			var logSource string
 			switch app.selectUnits {
@@ -3037,7 +3036,7 @@ func (app *App) statFile(path string) (os.FileInfo, error) {
 	if app.sshMode {
 		// Аргументы для команды stats. Ключи для перехода по символическим ссылкам
 		// для получения информации о целевых файлах (для проверки доступа) и форматирования вывода
-		cmd := app.sshExec(nil, "stat", "-L", "-c", "%n|%s|%Y", path)
+		cmd := app.sshExec(context.TODO(), "stat", "-L", "-c", "%n|%s|%Y", path)
 		if app.logging {
 			slog.Info(cmd.String(), "action", "Loading the log files")
 		}
@@ -3084,7 +3083,7 @@ func (app *App) statFiles(paths []string) (map[string]os.FileInfo, error) {
 	replPaths = strings.ReplaceAll(replPaths, ")", "")
 	paths = strings.Split(replPaths, "\n")
 	statArgs := append([]string{"-L", "-c", "%n|%s|%Y"}, paths...)
-	cmd := app.sshExec(nil, "stat", statArgs...)
+	cmd := app.sshExec(context.TODO(), "stat", statArgs...)
 	if app.logging {
 		slog.Info(cmd.String(), "action", "Loading the log files")
 	}
@@ -3125,7 +3124,7 @@ func (app *App) loadFiles(logPath string) {
 	switch logPath {
 	case "descriptor":
 		// Получаем pid, команду и имя файла (#99)
-		cmd := app.sshExec(nil, "lsof", "-F", "pcn")
+		cmd := app.sshExec(context.TODO(), "lsof", "-F", "pcn")
 		// Подавить вывод ошибок при отсутствиее прав доступа (opendir: Permission denied)
 		cmd.Stderr = nil
 		if app.logging {
@@ -3200,7 +3199,7 @@ func (app *App) loadFiles(logPath string) {
 				"-name", "*.pcapng", "-o",
 				"-name", "*.pcapng.gz",
 			}
-			cmd := app.sshExec(nil, "find", args...)
+			cmd := app.sshExec(context.TODO(), "find", args...)
 			if app.logging {
 				slog.Info(cmd.String(), "action", "Loading the log files from var logs")
 			}
@@ -3220,7 +3219,7 @@ func (app *App) loadFiles(logPath string) {
 				"-name", "*.pcapng", "-o",
 				"-name", "*.pcapng.gz",
 			}
-			cmd := app.sshExec(nil, "find", args...)
+			cmd := app.sshExec(context.TODO(), "find", args...)
 			if app.logging {
 				slog.Info(cmd.String(), "action", "Loading the log files from var logs")
 			}
@@ -3283,7 +3282,7 @@ func (app *App) loadFiles(logPath string) {
 		}
 	case "customPath":
 		logPath = app.customPath
-		cmd := app.sshExec(nil, "find", logPath,
+		cmd := app.sshExec(context.TODO(), "find", logPath,
 			"-type", "f",
 			"-name", "*.log", "-o",
 			"-name", "*.log.*", "-o",
@@ -3768,7 +3767,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 			switch {
 			// Читаем файлы в формате ASL (Apple System Log)
 			case strings.HasSuffix(logFullPath, "asl"):
-				cmd = app.sshExec(nil, "syslog", "-f", logFullPath)
+				cmd = app.sshExec(context.TODO(), "syslog", "-f", logFullPath)
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in asl format")
 				}
@@ -3785,7 +3784,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// Читаем журналы Packet Capture в формате pcap/pcapng
 			case strings.HasSuffix(logFullPath, "pcap") || strings.HasSuffix(logFullPath, "pcapng"):
-				cmd = app.sshExec(nil, "tcpdump", "-n", "-r", logFullPath)
+				cmd = app.sshExec(context.TODO(), "tcpdump", "-n", "-r", logFullPath)
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in pcap format")
 				}
@@ -3802,7 +3801,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// Packet Filter (PF) Firewall (OpenBSD)
 			case strings.HasSuffix(logFullPath, "pflog"):
-				cmd = app.sshExec(nil, "tcpdump", "-e", "-n", "-r", logFullPath)
+				cmd = app.sshExec(context.TODO(), "tcpdump", "-e", "-n", "-r", logFullPath)
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in pflog format")
 				}
@@ -3828,7 +3827,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				// Удаляем временный файл после обработки
 				tmpName := tmpFile.Name()
 				defer func() { _ = os.Remove(tmpName) }()
-				cmdUnzip := app.sshExec(nil, unpacker, "-dc", logFullPath)
+				cmdUnzip := app.sshExec(context.TODO(), unpacker, "-dc", logFullPath)
 				cmdUnzip.Stdout = tmpFile
 				if err := cmdUnzip.Start(); err != nil && !app.testMode {
 					vError, _ := app.gui.View("logs")
@@ -3900,8 +3899,8 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				case strings.HasSuffix(logFullPath, ".bz2"):
 					unpacker = "bzip2"
 				}
-				cmdUnzip := app.sshExec(nil, unpacker, "-dc", logFullPath)
-				cmdTail := app.sshExec(nil, "tail", "-n", app.logViewCount)
+				cmdUnzip := app.sshExec(context.TODO(), unpacker, "-dc", logFullPath)
+				cmdTail := app.sshExec(context.TODO(), "tail", "-n", app.logViewCount)
 				if app.logging {
 					slog.Info(cmdUnzip.String(), "action", "Reading the archive log")
 				}
@@ -3962,7 +3961,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// Читаем бинарные файлы с помощью last для wtmp, а также utmp (OpenBSD) и utx.log (FreeBSD)
 			case strings.Contains(logFullPath, "wtmp") || strings.Contains(logFullPath, "utmp") || strings.Contains(logFullPath, "utx.log"):
-				cmd = app.sshExec(nil, "last", "-f", logFullPath)
+				cmd = app.sshExec(context.TODO(), "last", "-f", logFullPath)
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in wtmp/utmp/utx format")
 				}
@@ -3990,7 +3989,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = filteredLines
 			// lastb for btmp
 			case strings.Contains(logFullPath, "btmp"):
-				cmd = app.sshExec(nil, "lastb", "-f", logFullPath)
+				cmd = app.sshExec(context.TODO(), "lastb", "-f", logFullPath)
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in btmp format")
 				}
@@ -4015,7 +4014,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = filteredLines
 			// Выводим содержимое из команды lastlog
 			case strings.HasSuffix(logFullPath, "lastlog"):
-				cmd = app.sshExec(nil, "lastlog")
+				cmd = app.sshExec(context.TODO(), "lastlog")
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in lastlog format")
 				}
@@ -4029,7 +4028,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// lastlogin for FreeBSD
 			case strings.HasSuffix(logFullPath, "lastlogin"):
-				cmd = app.sshExec(nil, "lastlogin")
+				cmd = app.sshExec(context.TODO(), "lastlogin")
 				if app.logging {
 					slog.Info(cmd.String(), "action", "Reading logs in lastlogin format")
 				}
@@ -4043,7 +4042,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			default:
 				if app.sshMode {
-					cmd = app.sshExec(nil, "tail", "-n", app.logViewCount, logFullPath)
+					cmd = app.sshExec(context.TODO(), "tail", "-n", app.logViewCount, logFullPath)
 					if app.logging {
 						slog.Info(cmd.String(), "action", "Reading log file")
 					}
@@ -4690,18 +4689,19 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 		// Читаем файл с конца. Для локального файла используем io_uring,
 		// а для удаленного хоста оставляем tail на той стороне SSH.
 		var output []byte
-		if app.sshMode {
+		switch {
+		case app.sshMode:
 			cmd = app.sshExec(ctx, "tail", "-n", app.logViewCount, logFilePath)
 			if app.logging {
 				slog.Info(cmd.String(), "action", "Reading "+containerName+" container logs from file system")
 			}
 			output, err = cmd.Output()
-		} else if appendMode {
+		case appendMode:
 			if app.logging {
 				slog.Info(logFilePath, "action", "Reading "+containerName+" container logs with io_uring (append)")
 			}
 			output, err = readFromOffset(logFilePath, prevSizeFile)
-		} else if app.updateFile {
+		case app.updateFile:
 			if app.logging {
 				slog.Info(logFilePath, "action", "Reading "+containerName+" container logs with io_uring")
 			}
@@ -5554,10 +5554,10 @@ func (app *App) setStatusDateFilter() {
 }
 
 func (app *App) setStatusBootFilter() {
-	switch {
-	case app.journalBootPeriod == "0":
+	switch app.journalBootPeriod {
+	case "0":
 		app.filterByBootStatus = "current"
-	case app.journalBootPeriod == "-1":
+	case "-1":
 		app.filterByBootStatus = "previous"
 	default:
 		app.filterByBootStatus = app.journalBootPeriod
@@ -10521,7 +10521,7 @@ func syscallClipboard(s string) {
 		return
 	}
 	b64 := base64.StdEncoding.EncodeToString([]byte(s))
-	fmt.Fprintf(os.Stdout, "\x1b]52;c;%s\x07", b64)
+	_, _ = fmt.Fprintf(os.Stdout, "\x1b]52;c;%s\x07", b64)
 }
 
 // Функция для получения видимых строк в окне отображения логов после фильтрации и до покраски
