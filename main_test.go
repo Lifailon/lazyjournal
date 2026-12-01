@@ -4251,11 +4251,12 @@ func TestParseConfig(t *testing.T) {
 
 func TestSelectedTitleColorConfig(t *testing.T) {
 	tests := []struct {
-		name      string
-		yaml      string
-		wantStr   string
-		wantAttr  gocui.Attribute
-		wantError bool
+		name        string
+		yaml        string
+		inheritedFg gocui.Attribute
+		wantStr     string
+		wantAttr    gocui.Attribute
+		wantError   bool
 	}{
 		{
 			name:     "scalar color",
@@ -4294,10 +4295,24 @@ func TestSelectedTitleColorConfig(t *testing.T) {
 			wantAttr: gocui.ColorGreen | gocui.AttrBold | gocui.AttrItalic,
 		},
 		{
-			name:     "explicit default color with bold",
+			name:     "explicit default color with bold and default foreground",
 			yaml:     "interface:\n  selectedTitleColor: [default, bold]\n",
 			wantStr:  "default, bold",
 			wantAttr: gocui.ColorDefault | gocui.AttrBold,
+		},
+		{
+			name:        "explicit default color with bold inherits non-default foreground",
+			yaml:        "interface:\n  selectedTitleColor: [default, bold]\n",
+			inheritedFg: gocui.ColorCyan,
+			wantStr:     "default, bold",
+			wantAttr:    gocui.ColorCyan | gocui.AttrBold,
+		},
+		{
+			name:        "explicit default color without style stays ColorDefault",
+			yaml:        "interface:\n  selectedTitleColor: [default]\n",
+			inheritedFg: gocui.ColorCyan,
+			wantStr:     "default",
+			wantAttr:    gocui.ColorDefault,
 		},
 		{
 			name:     "empty string falls back to default",
@@ -4352,10 +4367,65 @@ func TestSelectedTitleColorConfig(t *testing.T) {
 			if got := c.Interface.SelectedTitleColor.String(); got != tc.wantStr {
 				t.Fatalf("String() = %q, want %q", got, tc.wantStr)
 			}
-			if got := parseColorStyle(c.Interface.SelectedTitleColor, gocui.ColorGreen); got != tc.wantAttr {
+			if got := parseColorStyle(c.Interface.SelectedTitleColor, gocui.ColorGreen, tc.inheritedFg); got != tc.wantAttr {
 				t.Fatalf("parseColorStyle() = %#x, want %#x", uint64(got), uint64(tc.wantAttr))
 			}
 		})
+	}
+}
+
+func TestSelectedTitleColorInheritedForegroundRender(t *testing.T) {
+	c := &Config{}
+	if _, err := c.parseConfig([]byte("interface:\n  foregroundColor: cyan\n  selectedTitleColor: [default, bold]\n"), "test.yml"); err != nil {
+		t.Fatalf("parseConfig: %v", err)
+	}
+	fgColor, ok := mapColorFromConfig[strings.ToLower(c.Interface.ForegroundColor)]
+	if !ok {
+		t.Fatalf("unexpected foregroundColor: %q", c.Interface.ForegroundColor)
+	}
+	titleAttr := parseColorStyle(c.Interface.SelectedTitleColor, gocui.ColorGreen, fgColor)
+
+	g, err := gocui.NewGui(gocui.OutputSimulator, true)
+	if err != nil {
+		t.Fatalf("NewGui: %v", err)
+	}
+	defer g.Close()
+	g.FgColor = fgColor
+
+	v, err := g.SetView("services", 0, 0, 20, 4, 0)
+	if err != nil && !errors.Is(err, gocui.ErrUnknownView) {
+		t.Fatalf("SetView: %v", err)
+	}
+	v.Frame = true
+	v.Title = "Services"
+	v.TitleColor = titleAttr
+
+	ts := g.GetTestingScreen()
+	cleanup := ts.StartGui()
+	defer cleanup()
+
+	// Verify the title rendered on the top border of the simulated screen.
+	var border strings.Builder
+	for x := 0; x <= 20; x++ {
+		r, err := g.Rune(x, 0)
+		if err != nil {
+			t.Fatalf("Rune(%d, 0): %v", x, err)
+		}
+		border.WriteRune(r)
+	}
+	assertContains(t, border.String(), "Services")
+
+	// Verify the effective rendered title attribute preserves the non-default
+	// foregroundColor (cyan) and applies the bold style bit.
+	effective := v.TitleColor
+	if effective == gocui.ColorDefault {
+		effective = g.FgColor
+	}
+	if gotColor := effective & gocui.AttrColorBits; gotColor != gocui.ColorCyan {
+		t.Fatalf("rendered title color = %#x, want cyan (%#x)", uint64(gotColor), uint64(gocui.ColorCyan))
+	}
+	if gotStyle := effective & gocui.AttrStyleBits; gotStyle != gocui.AttrBold {
+		t.Fatalf("rendered title style = %#x, want bold (%#x)", uint64(gotStyle), uint64(gocui.AttrBold))
 	}
 }
 

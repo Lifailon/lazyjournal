@@ -1074,7 +1074,7 @@ var mapAttrFromConfig = map[string]gocui.Attribute{
 	"strikethrough": gocui.AttrStrikeThrough,
 }
 
-func parseColorStyle(values StyleAttributes, defaultColor gocui.Attribute) gocui.Attribute {
+func parseColorStyle(values StyleAttributes, defaultColor, inheritedFg gocui.Attribute) gocui.Attribute {
 	color := defaultColor
 	var style gocui.Attribute
 	for _, raw := range values {
@@ -1086,6 +1086,12 @@ func parseColorStyle(values StyleAttributes, defaultColor gocui.Attribute) gocui
 		if a, ok := mapAttrFromConfig[token]; ok {
 			style |= a
 		}
+	}
+	// awesome-gocui only inherits g.FgColor when TitleColor == ColorDefault;
+	// resolve inheritedFg before combining with style bits so [default, bold]
+	// preserves a non-default foregroundColor.
+	if color == gocui.ColorDefault && style != 0 {
+		color = inheritedFg
 	}
 	return color | style
 }
@@ -1816,7 +1822,7 @@ func runGoCui(mock bool) {
 		app.selectedFrameColor = gocui.ColorGreen
 	}
 
-	app.selectedTitleColor = parseColorStyle(config.Interface.SelectedTitleColor, gocui.ColorGreen)
+	app.selectedTitleColor = parseColorStyle(config.Interface.SelectedTitleColor, gocui.ColorGreen, app.foregroundColor)
 
 	lowerErrorColor := strings.ToLower(config.Interface.ErrorColor)
 	app.errorColor, ok = mapColorFromConfig[lowerErrorColor]
