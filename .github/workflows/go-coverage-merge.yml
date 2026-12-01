@@ -339,7 +339,7 @@ jobs:
         run: |
           echo "## Issues" >> lint-report.md
           golangci-lint run ./... > lint-results.md || true
-          sed -n '/issues:/,$p' -i lint-results.md
+          grep -q "issues:" lint-results.md && sed -n '/issues:/,$p' -i lint-results.md
           cat "lint-results.md" >> lint-report.md
           cat "lint-report.md" >> $GITHUB_STEP_SUMMARY
 
@@ -599,31 +599,31 @@ jobs:
           echo "Log reading and coloring performance results when testing on Windows." >> final-report.md
           cat "test-windows-report.md" >> final-report.md
 
+      - name: Add flags output to final report
+        run: |
+          echo "# 🚩 Flags" >> final-report.md
+          echo "## Help" >> final-report.md
+          echo "Supported command-line flags: \`lazyjournal -h\`" >> final-report.md
+          echo "\`\`\`" >> final-report.md
+          go run main.go -h >> final-report.md
+          echo "\`\`\`" >> final-report.md
+          echo "## Configuration" >> final-report.md
+          echo "Supported configuration parameters (default values): \`lazyjournal -g\`" >> final-report.md
+          echo "\`\`\`yaml" >> final-report.md
+          go run main.go -g >> final-report.md
+          echo "\`\`\`" >> final-report.md
+          echo "## Audit" >> final-report.md
+          echo "Show audit information: \`lazyjournal -a\`" >> final-report.md
+          echo "\`\`\`yaml" >> final-report.md
+          go run main.go -a >> final-report.md
+          echo "\`\`\`" >> final-report.md
+
       - name: Add lazyjournal logs to final report
         if: ${{ github.event.inputs.Linux == 'true' }}
         run: |
           echo "# 📄 Logs" >> final-report.md
           echo "Log of executed commands during interface testing on Linux." >> final-report.md
           cat "lazyjournal-log.md" >> final-report.md
-
-      - name: Add flags output to final report
-        run: |
-          echo "# 🚩 Flags" >> final-report.md
-          echo "## Help" >> final-report.md
-          echo "\`lazyjournal -h\`" >> final-report.md
-          echo "\`\`\`bash" >> final-report.md
-          go run main.go -h >> final-report.md
-          echo "\`\`\`" >> final-report.md
-          echo "## Configuration" >> final-report.md
-          echo "\`lazyjournal -g\`" >> final-report.md
-          echo "\`\`\`yaml" >> final-report.md
-          go run main.go -g >> final-report.md
-          echo "\`\`\`" >> final-report.md
-          echo "## Audit" >> final-report.md
-          echo "\`lazyjournal -a\`" >> final-report.md
-          echo "\`\`\`yaml" >> final-report.md
-          go run main.go -a >> final-report.md
-          echo "\`\`\`" >> final-report.md
 
       - name: Upload final report
         uses: actions/upload-artifact@v7
@@ -678,6 +678,11 @@ jobs:
       - name: Checkout Wiki repository
         run: git clone https://github.com/Lifailon/lazyjournal.wiki wiki
 
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.0
+        
       - name: Update markdown report to Wiki
         run: |
           echo -e "# Report for $(go run main.go -v) release\n" > wiki/home.md
