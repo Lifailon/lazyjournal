@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 
 TTYD_MODE=$(printf '%s' "$TTYD" | tr '[:upper:]' '[:lower:]')
 if [ "$TTYD_MODE" = "true" ]; then

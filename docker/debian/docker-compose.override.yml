@@ -9,12 +9,12 @@ services:
       - TTYD=true
       - PORT=5555
       # Theme and font size (default values)
-      - BACKGROUND="#1e1e2e"
-      - FOREGROUND="#cdd6f4"
+      - BACKGROUND=#1e1e2e
+      - FOREGROUND=#cdd6f4
       - FONT_SIZE=14
       # Credentials for basic authentication (optional)
-      # - USERNAME=admin
-      # - PASSWORD=admin
+      - USERNAME=admin
+      - PASSWORD=admin
       # Enable SSL (optional)
       # - CERT=/certs/lazyjournal.crt
       # - KEY=/certs/lazyjournal.key

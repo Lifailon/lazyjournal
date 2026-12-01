@@ -2886,7 +2886,7 @@ func TestExactFilter(t *testing.T) {
 	if got := app.exactFilter("alpha", "Alpha"); got != "" {
 		t.Fatalf("case-sensitive exact match must fail, got %q", got)
 	}
-	if got := app.exactFilter("Alpha", "Alpha"); strings.Count(got, "\x1b[0;44m") != 2 {
+	if got := app.exactFilter("Alpha beta Alpha", "Alpha"); strings.Count(got, "\x1b[0;44m") != 2 {
 		t.Fatalf("case-sensitive exact match must highlight all matches: %q", got)
 	}
 
@@ -4057,7 +4057,7 @@ func TestMainColor(t *testing.T) {
 func TestReplaceWordLower(t *testing.T) {
 	app := newTestApp()
 
-	got := app.replaceWordLower("hello", "hello", "\x1b[33m")
+	got := app.replaceWordLower("hello world hello", "hello", "\x1b[33m")
 	if strings.Count(got, "\x1b[33mhello\x1b[0m") != 2 {
 		t.Fatalf("replaceWordLower = %q", got)
 	}
