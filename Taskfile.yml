@@ -1,0 +1,286 @@
+version: '3'
+
+silent: true
+
+vars:
+  GOOS: '{{.GOOS | default OS}}'
+  GOARCH: '{{.GOARCH | default ARCH}}'
+  APP_NAME: lazyjournal
+  APP_VERSION:
+    sh: go run main.go -v
+  TAG: '{{.TAG | default "nightly"}}'
+
+env:
+  DOCKER_CONTEXT: rpi-105
+  BUILDX_BUILDER: lazyjournal-builder
+  BUILDX_PLATFORM: linux/arm64
+
+tasks:
+  default:
+    desc: Show global variables
+    cmds:
+      - |
+        echo "OS: {{.GOOS}}"
+        echo "ARCH: {{.GOARCH}}"
+        echo "App name: {{.APP_NAME}}"
+        echo "App version: {{.APP_VERSION}}"
+        echo "Docker tag: {{.TAG}}"
+        echo "Docker platform: $BUILDX_PLATFORM"
+
+  go-list-update:
+    cmds:
+      - go list -u -m all
+
+  go-modules-update:
+    desc: Update Go modules
+    cmds:
+      - go get -u ./...
+      - go mod tidy
+
+  go-version-update:
+    desc: Update Go version in go.mod and auto-fix
+    vars:
+      LATEST:
+        sh: curl -sSLf https://go.dev/VERSION?m=text | head -n 1
+      VERSION: '{{.VERSION | default .LATEST}}'
+    cmds:
+      - go mod edit -go={{.VERSION}}
+      - go mod tidy
+      - go fix ./...
+
+  go-clean-cache:
+    desc: Clean builds, modules and tests caches
+    cmds:
+      - go clean -cache -modcache -testcache
+
+  check:
+    desc: Run go vet and build check
+    cmds:
+      - go vet ./...
+      - go build -v ./...
+
+  run:
+    desc: Run application
+    deps:
+      - check
+    cmds:
+      - go run main.go
+
+  # Test
+
+  install-tparse:
+    desc: Install tparse
+    cmds:
+      - go install github.com/mfridman/tparse@latest
+
+  test:
+    desc: Show and select tests
+    vars:
+      TESTS_LIST:
+        sh: go test -list . ./... | grep '^Test' | fzf -m --reverse || true
+      TESTS_LINE: '{{.TESTS_LIST | trim | replace "\n" "|"}}'
+    cmds:
+      - |
+        {{if .TESTS_LINE}}
+          task test-case CASE="{{.TESTS_LINE}}"
+        {{end}}
+
+  test-case:
+    desc: Run selected tests
+    cmds:
+      - go test -v -cover -json -run "^({{.CASE}})$" ./... | tparse -all -trimpath auto
+
+  test-all:
+    desc: Run all tests
+    cmds:
+      - rm -rf test.json *.out
+      - sudo go test -v -cover -coverprofile coverage.out -json ./... > test.json
+      - go tool cover -func coverage.out | tail -n 1 | awk '{print $NF}'
+      - tparse -all -trimpath auto -file test.json
+
+  # Lint
+
+  install-golangci:
+    desc: Install golangci-lint
+    cmds:
+      - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+  lint-config:
+    desc: Verify config file with the JSON Schema
+    vars:
+      CONFIG_PATH:
+        sh: golangci-lint config path 2>&1
+    cmds:
+      - echo Verify ${{.CONFIG_PATH}}
+      - golangci-lint config verify -v
+
+  lint:
+    desc: Run linters check
+    cmds:
+      - golangci-lint run ./...
+
+  lint-list:
+    desc: Get list available linters
+    cmds:
+      - golangci-lint linters
+
+  lint-fix:
+    desc: Run auto-fix linters
+    cmds:
+      - golangci-lint run --fix ./...
+
+  # Release
+
+  install-goreleaser:
+    desc: Install goreleaser
+    cmds:
+      - go install github.com/goreleaser/goreleaser/v2@latest
+
+  release:
+    desc: Check release
+    cmds:
+      - goreleaser --clean --skip=publish,validate,sign
+
+  # Build
+  
+  build-clean:
+    desc: Clean build directory
+    run: once
+    cmds:
+      - rm -rf bin
+
+  build:
+    desc: Build for specific system and architectures
+    deps:
+      - build-clean
+    cmds:
+      - CGO_ENABLED=0 GOOS={{.GOOS}} GOARCH={{.GOARCH}} go build -o bin/{{.APP_NAME}}-{{.APP_VERSION}}-{{.GOOS}}-{{.GOARCH}}{{if eq .GOOS "windows"}}.exe{{end}}
+
+  build-all:
+    desc: Parallel build for all systems and architectures
+    # vars:
+    #   OS_LIST: "linux,darwin,openbsd,freebsd,windows"
+    #   ARCH_LIST: "amd64,arm64"
+    # cmds:
+    #   - |
+    #     {{- range $os := splitList "," .OS_LIST }}
+    #       {{- range $arch := splitList "," $.ARCH_LIST }}
+    #         task build GOOS={{$os}} GOARCH={{$arch}} &
+    #       {{- end }}
+    #     {{- end }}
+    #     wait
+    deps:
+      - for:
+          matrix:
+            OS: [linux, darwin, openbsd, freebsd, windows]
+            ARCH: [amd64, arm64]
+        task: build
+        vars:
+          GOOS: "{{.ITEM.OS}}"
+          GOARCH: "{{.ITEM.ARCH}}"
+    cmds:
+      - ls -lh bin
+
+  # Docker buildx
+
+  docker-builder-create:
+    desc: Create buildx builder
+    status:
+      - docker buildx inspect
+    cmds:
+      - docker buildx create \
+        --name $BUILDX_BUILDER \
+        --driver docker-container \
+        $DOCKER_CONTEXT
+
+  docker-builder-start:
+    desc: Start builder
+    cmds:
+      - docker buildx inspect --bootstrap
+
+  docker-builder-stop:
+    desc: Run builder
+    cmds:
+      - docker buildx stop
+
+  docker-build:
+    desc: Build image
+    deps: 
+      - docker-builder-create
+      - docker-builder-start
+    cmds:
+      - |
+        docker buildx build \
+          --platform $BUILDX_PLATFORM \
+          -f docker/debian/Dockerfile \
+          -t lifailon/{{.APP_NAME}}:{{.TAG}} \
+          --load .
+
+  docker-build-cache:
+    desc: Show builder cache size
+    cmds:
+      - docker buildx du
+
+  docker-build-cache-clean:
+    desc: Clean builder cache
+    cmds:
+      - docker buildx prune -af
+      - docker buildx du
+
+  docker-build-history:
+    desc: Show build history
+    cmds:
+      - docker buildx history ls
+
+  docker-build-logs:
+    desc: Show build logs
+    cmds:
+      - docker buildx history logs
+
+  # Docker compose
+
+  docker-up:
+    desc: Run compose service in web mode
+    dir: ./docker/debian
+    env:
+      COMPOSE_FILE: docker-compose.yml,docker-compose.override.yml
+      COMPOSE_PATH_SEPARATOR: ","
+    cmds:
+      - docker compose up --remove-orphans --force-recreate --pull never # --pull always
+      - docker compose ps
+
+  docker-logs:
+    desc: Show docker logs
+    dir: ./docker/debian
+    cmds:
+      - docker compose logs
+
+  docker-exec:
+    desc: Run docker container in shell mode
+    dir: ./docker/debian
+    cmds:
+      - docker run --rm -it --entrypoint bash lifailon/{{.APP_NAME}}:{{.TAG}}
+
+  # Git
+
+  git-switch:
+    desc: Select commit for switch
+    cmds:
+      - |
+        git --no-pager log --color=always --all --date=format:'%Y-%m-%d %H:%M:%S' \
+          --pretty=tformat:"%h %ad%Creset %C(yellow)[%C(green)%an%C(yellow)]%C(auto)%d%Creset %s" | \
+          fzf --ansi --no-sort --reverse --exact \
+          --preview 'git show --color=always {1}' --preview-window=down \
+          --with-nth=2.. --bind 'enter:become(task git-switch-commit SHA={1})'
+
+  git-switch-commit:
+    desc: Switch to specified commit
+    cmds:
+      - git diff --quiet || git stash -u
+      - git switch --detach {{.SHA}}
+
+  git-rollback-main:
+    desc: Rollback to main branch
+    cmds:
+      - git switch main
+      - git stash pop || true
