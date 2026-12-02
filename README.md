@@ -1,8 +1,8 @@
-<p align="center">
-    <img src="/img/logo.png">
-</p>
+<div align="center">
 
-<p align="center">
+<img src="/img/logo.png">
+
+<p>
     <a href="https://github.com/Lifailon/lazyjournal"><img title="Go version"src="https://img.shields.io/github/go-mod/go-version/lifailon/lazyjournal?logo=go"></a>
     <!--
     <a href="https://github.com/Lifailon/lazyjournal/wiki"><img title="Go coverage"src="https://raw.githubusercontent.com/wiki/Lifailon/lazyjournal/coverage.svg"></a>
@@ -20,14 +20,32 @@
     <a href="https://hub.docker.com/r/lifailon/lazyjournal"><img title="Docker Hub" src="https://img.shields.io/docker/v/lifailon/lazyjournal/latest?logo=docker&color=blue&label=Docker+Hub"></a>
 </p>
 
+</div>
+
 Terminal user interface for viewing logs from `journald`, `auditd`, file system, Docker and Podman containers, Compose stacks and Kubernetes pods with support for log highlighting and several filtering modes. Written in Go with the [awesome-gocui](https://github.com/awesome-gocui/gocui) (fork [gocui](https://github.com/jroimartin/gocui)) library.
 
 This tool is inspired by and made with love for [LazyDocker](https://github.com/jesseduffield/lazydocker) and [LazyGit](https://github.com/jesseduffield/lazygit) ❤️
 
-> [!NOTE]
-> You can try it out on the [Killercoda](https://killercoda.com/lazyjournal/scenario/playground) playground.
+<div align="center">
+
+Choose your preferred installation method:
+
+[Go](#go) • 
+[Unix-like](#unix-like) • 
+[APT](#apt-debian--ubuntu) • 
+[Homebrew](#homebrew-macos--linux) ·
+[Conda](#conda-cross-platform) • 
+[Arch Linux](#arch-linux) • 
+[Nix](#temporary-shell-nix) • 
+[Docker](#docker-debian-based) • 
+[Windows](#windows)
 
 ![Regex filtering](/img/fuzzy.png)
+
+</div>
+
+> [!NOTE]
+> You can try it out on the [Killercoda](https://killercoda.com/lazyjournal/scenario/playground) playground.
 
 ## Features
 
@@ -40,7 +58,7 @@ This tool is inspired by and made with love for [LazyDocker](https://github.com/
 - List of all system boots for kernel log output.
 - List of audit rules from `auditd` for filtering by keys and viewing in `interpret` format.
 - File system logs such as for `Apache` or `Nginx`, as well as `syslog`, `messages`, etc. from `/var/log`.
-- Lists all log files in users' home directories, as well as descriptor log files used by processes.
+- Finds a list of all logs used by processes (file descriptors) as well as those located in a custom path.
 - Reading archive logs truncated during rotation (`gz`, `xz` and `bz2` formats) and Packet Capture (`pcap` format).
 - Apple System Logs support (`asl` format).
 - Windows Event Logs via `PowerShell` and `wevtutil`, as well as application logs from Windows file system.
@@ -57,8 +75,8 @@ This tool is inspired by and made with love for [LazyDocker](https://github.com/
 
 Supports 4 filtering modes:
 
-- **Exact** (default) - an exact search for the specified substring.
-- **Fuzzy** (like `fzf`) - searches for all specified words (separated by spaces) anywhere within a string.
+- **Exact** (default) - an exact search for the specified substring (using the `Contains` method from the `strings` package).
+- **Fuzzy** (like `AND` in SQL) - searches for all specified words (separated by spaces) anywhere within a string.
 - **Regex** (like `grep`) - search with support for regular expressions, based on the built-in [regexp](https://pkg.go.dev/regexp) library (if there is a syntax error in the regular expression, the input field will be highlighted in red).
 - **Date** - filtering by date (`since` and/or `until`) for journald logs, as well as Docker and Podman containers (only supported in streaming mode) using the left and right arrow keys. This mode can be used in combination with other filtering modes and can improve loading performance for large logs. Changing the UTC offset is supported using the `-T/--timezone-filter` flag or the `timezoneFilter` configuration parameter (default: `+00:00`). Use the `delete` (default) key to disable date-based filtering (the current filter mode is displayed at the bottom of the interface).
 
@@ -86,33 +104,32 @@ You can disable output highlighting using the `Ctrl+W` keyboard shortcut. This c
 
 Binaries are available for download on the GitHub [releases](https://github.com/Lifailon/lazyjournal/releases) page.
 
-### Unix-based
+### Go
 
-Run the command in the console to quickly install or update the stable version for Linux, macOS or the BSD-based system:
+You can install it on any operating system (Linux, macOS, Windows, etc.) using the [Go toolchain](https://pkg.go.dev/github.com/Lifailon/lazyjournal):
+
+```bash
+go install github.com/Lifailon/lazyjournal@0.8.8
+```
+
+### Unix-like
+
+Run the command in your console to quickly install or update to the latest version from the GitHub releases page on Linux, macOS, or BSD-based systems:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/Lifailon/lazyjournal/main/scripts/install.sh | bash
 ```
 
-This command will run a script that will download the latest binary (auto-detect OS and arch) from the GitHub repository to your home directory along with other executables (default path is `~/.local/bin/lazyjournal`) and configurations (`~/.config/lazyjournal/config.yml`) for the current user, and also grant execute permission.
+This command will run a script that downloads the latest binary for your operating system and architecture from the GitHub repository into the current user's home directory (along with other executable files, defaulting to `~/.local/bin/lazyjournal`) and the configuration file (defaulting to `~/.config/lazyjournal/config.yml`), and grants execute permissions to the binary.
 
-### Go package
+### APT (Debian / Ubuntu)
 
-You can install it on any system using the [Go](https://pkg.go.dev/github.com/Lifailon/lazyjournal) package manager:
-
-```bash
-go install github.com/Lifailon/lazyjournal@0.8.7
-```
-
-### apt (Debian / Ubuntu)
-
-LazyJournal is now officially available in the [Debian repositories](https://tracker.debian.org/pkg/lazyjournal) (unstable and testing), so to install just execute:
+The `lazyjournal` package is now officially available in the [Debian repositories](https://tracker.debian.org/pkg/lazyjournal) (testing and unstable), so to install it, just run:
 
 ```bash
-sudo apt update # Update repositories
-sudo apt install lazyjournal # Install LazyJournal
-lazyjournal -h # View help
-lazyjournal # Execute LazyJournal
+sudo apt update && sudo apt install lazyjournal
+lazyjournal -h
+lazyjournal
 ```
 
 <!-- 
@@ -125,31 +142,31 @@ sudo apt install -y lazyjournal
 ```
 -->
 
-Or download the `deb` package from the GitHub releases page for installation on any Debian-based system, while LazyJournal gradually makes its way into the distribution repositories.
+Or download the `deb` package from the GitHub releases page for installation on any Debian-based system, while lazyjournal gradually makes its way into the distribution repositories.
 
 ```bash
-curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.7/lazyjournal-0.8.7-$(dpkg --print-architecture).deb -o /tmp/lazyjournal.deb
-sudo apt install -y /tmp/lazyjournal.deb && rm /tmp/lazyjournal.deb
+curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.8/lazyjournal-0.8.8-$(dpkg --print-architecture).deb -o ./lazyjournal.deb
+sudo apt install -y ./lazyjournal.deb && rm ./lazyjournal.deb
 ```
 
 ### Homebrew (macOS / Linux)
 
-Use the following command to install `lazyjournal` using [Homebrew](https://formulae.brew.sh/formula/lazyjournal):
+Run the following command to install `lazyjournal` on macOS or Linux using [Homebrew](https://formulae.brew.sh/formula/lazyjournal):
 
 ```bash
 brew install lazyjournal
 ```
 
-### Conda / Mamba / Pixi (Linux / macOS / Windows)
+### Conda (Cross-platform)
 
-If you use package managers like conda or mamba, you can install `lazyjournal` from [conda-forge](https://anaconda.org/conda-forge/lazyjournal):
+If you use package managers like [Conda](https://github.com/conda/conda) or [Mamba](https://github.com/mamba-org/mamba), you can install `lazyjournal` from [Conda-forge](https://anaconda.org/conda-forge/lazyjournal):
 
 ```bash
 conda install -c conda-forge lazyjournal
 mamba install -c conda-forge lazyjournal
 ```
 
-You can install `lazyjournal` user-globally using [pixi](https://prefix.dev):
+You can install `lazyjournal` user-globally using [Pixi](https://github.com/prefix-dev/pixi):
 
 ```bash
 pixi global install lazyjournal
@@ -157,7 +174,7 @@ pixi global install lazyjournal
 
 ### Arch Linux
 
-If you are an Arch Linux user, you can also install from the [AUR](https://aur.archlinux.org/packages/lazyjournal):
+If you are an Arch Linux user, you can also install `lazyjournal` from the [AUR](https://aur.archlinux.org/packages/lazyjournal):
 
 ```bash
 paru -S lazyjournal
@@ -165,7 +182,7 @@ paru -S lazyjournal
 
 ### Temporary shell (Nix)
 
-To run it in a temporary environment without a permanent installation, install [Nix](https://nixos.org/download) and launch lazyjournal via the [NixOS](https://search.nixos.org/packages?channel=26.05&query=lazyjournal#show=lazyjournal) package manager:
+To run `lazyjournal` in a temporary environment without a permanent installation, install [Nix](https://nixos.org/download) and launch it from [Nixpkgs](https://search.nixos.org/packages?channel=26.05&query=lazyjournal#show=lazyjournal):
 
 ```bash
 nix-shell -p lazyjournal
@@ -178,7 +195,11 @@ Download the [docker-compose](/docker/debian/docker-compose.yml) file and run th
 ```bash
 mkdir lazyjournal && cd lazyjournal
 curl -sSL https://raw.githubusercontent.com/Lifailon/lazyjournal/refs/heads/main/docker/debian/docker-compose.yml -o docker-compose.yml
-docker compose up -d
+
+docker-compose run --rm lazyjournal --version
+docker-compose run --rm lazyjournal
+
+docker-compose up -d
 docker attach lazyjournal
 ```
 
@@ -188,17 +209,22 @@ To access Kubernetes logs, you need to forward the configuration to the containe
 
 ### Web mode (ttyd)
 
-The container image comes with [ttyd](https://github.com/tsl0922/ttyd) pre-configured. To manage the interface via a web browser, edit the following variables:
+The container image comes with [ttyd](https://github.com/tsl0922/ttyd) pre-installed. To access the interface in a web browser, configure the following environment variables:
 
 ```env
-# Enable Web mode
+# Enable web mode
 TTYD=true
 PORT=5555
-# Credentials for accessing via Web browser (optional)
+# Theme and font size (default values)
+BACKGROUND=#1e1e2e
+FOREGROUND=#cdd6f4
+FONT_SIZE=14
+# Credentials for basic authentication (optional)
 USERNAME=admin
 PASSWORD=admin
-# Flags used (optional)
-OPTIONS=-t 5000 -u 2
+# Enable SSL (certificates must be mounted into the container, e.g. ./certs:/certs)
+CERT=/certs/lazyjournal.crt
+KEY=/certs/lazyjournal.key
 ```
 
 ### Windows
@@ -212,9 +238,9 @@ irm https://raw.githubusercontent.com/Lifailon/lazyjournal/main/scripts/install.
 The following directories are used to search for logs in the file system:
 
 - `Program Files`
-- `Program Files (x86)`
 - `ProgramData`
-- `AppData\Local` and `AppData\Roaming` for current user
+- `Windows\Logs`
+- Custom path (defaults to the current user home directory, which includes `AppData`, `Documents`, etc.)
 
 To read logs, automatic detection of the following encodings is supported:
 
@@ -233,7 +259,7 @@ Access to all system logs and containers may require elevated privileges for the
 
 ### Configuration
 
-Hotkeys, interface settings and application flag values can be overridden using the [config](/config.yml) file (see [#23](https://github.com/Lifailon/lazyjournal/issues/23), [#27](https://github.com/Lifailon/lazyjournal/issues/27) and [#37](https://github.com/Lifailon/lazyjournal/issues/37) issues), which can be located in `~/.config/lazyjournal/config.yml`, as well as next to the executable file or in the current directory from which the program is run (has high priority).
+Hotkeys, interface settings and application flag values can be overridden using the [config](/config.yml) file (see [#23](https://github.com/Lifailon/lazyjournal/issues/23), [#27](https://github.com/Lifailon/lazyjournal/issues/27) and [#37](https://github.com/Lifailon/lazyjournal/issues/37) issues). The configuration file can be located in the current directory from which the program was launched (this option has the highest priority), next to the executable file, as well as at the path `/etc/lazyjournal/config.yml` or `~/.config/lazyjournal/config.yml`.
 
 Mouse control is supported (but can also be disabled with the `-m` flag or configuration) for selecting window and the log from list, as well as lists and logs scrolling. To copy text, use the `Alt+Shift` key combination while selecting.
 
