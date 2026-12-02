@@ -27,3 +27,6 @@ test.json
 
 # Profiling
 *.pprof
+
+# Go task
+.task

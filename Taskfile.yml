@@ -3,8 +3,6 @@ version: '3'
 silent: true
 
 vars:
-  GOOS: '{{.GOOS | default OS}}'
-  GOARCH: '{{.GOARCH | default ARCH}}'
   APP_NAME: lazyjournal
   APP_VERSION:
     sh: go run main.go -v
@@ -20,12 +18,8 @@ tasks:
     desc: Show global variables
     cmds:
       - |
-        echo "OS: {{.GOOS}}"
-        echo "ARCH: {{.GOARCH}}"
         echo "App name: {{.APP_NAME}}"
         echo "App version: {{.APP_VERSION}}"
-        echo "Docker tag: {{.TAG}}"
-        echo "Docker platform: $BUILDX_PLATFORM"
 
   go-list-update:
     cmds:
@@ -153,8 +147,12 @@ tasks:
     desc: Build for specific system and architectures
     deps:
       - build-clean
+    env:
+      CGO_ENABLED: 0
+      GOOS: '{{.GOOS | default OS}}'
+      GOARCH: '{{.GOARCH | default ARCH}}'
     cmds:
-      - CGO_ENABLED=0 GOOS={{.GOOS}} GOARCH={{.GOARCH}} go build -o bin/{{.APP_NAME}}-{{.APP_VERSION}}-{{.GOOS}}-{{.GOARCH}}{{if eq .GOOS "windows"}}.exe{{end}}
+      - go build -o ./bin/{{.APP_NAME}}-{{.APP_VERSION}}-$GOOS-$GOARCH{{if eq .GOOS "windows"}}.exe{{end}}
 
   build-all:
     desc: Parallel build for all systems and architectures
@@ -172,8 +170,15 @@ tasks:
     deps:
       - for:
           matrix:
-            OS: [linux, darwin, openbsd, freebsd, windows]
-            ARCH: [amd64, arm64]
+            OS: 
+              - linux
+              - darwin
+              - openbsd
+              - freebsd
+              - windows
+            ARCH: 
+              - amd64
+              - arm64
         task: build
         vars:
           GOOS: "{{.ITEM.OS}}"
@@ -240,14 +245,23 @@ tasks:
   # Docker compose
 
   docker-up:
-    desc: Run compose service in web mode
+    desc: Start compose service in web mode
     dir: ./docker/debian
     env:
       COMPOSE_FILE: docker-compose.yml,docker-compose.override.yml
       COMPOSE_PATH_SEPARATOR: ","
     cmds:
-      - docker compose up --remove-orphans --force-recreate --pull never # --pull always
-      - docker compose ps
+      - |
+        docker compose up \
+          --remove-orphans \
+          --force-recreate \
+          --pull never
+
+  docker-down:
+    desc: Stop compose service
+    dir: ./docker/debian
+    cmds:
+      - docker compose down
 
   docker-logs:
     desc: Show docker logs

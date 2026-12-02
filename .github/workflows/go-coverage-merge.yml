@@ -27,6 +27,10 @@ on:
         description: 'Run lint check using Golangci'
         default: true
         type: boolean
+      Changelog:
+        description: 'Add CHANGELOG to report'
+        default: false
+        type: boolean
       Shield:
         description: 'Update coverage report to Wiki'
         default: false
@@ -317,12 +321,23 @@ jobs:
         id: verifyConfig
         run: golangci-lint config verify --verbose
 
-      - name: Get used linter lists from config
+      - name: Generate lint report
         run: |
           version=$(golangci-lint --version | grep -Eo "[0-9.]+" | head -n 1)
           echo "## Configuration" > lint-report.md
-          echo "Golangci version: $version" >> lint-report.md
-          echo "Verify config: ${{ steps.verifyConfig.outcome }}" >> lint-report.md
+          echo -e "**Golangci version**: $version\n" >> lint-report.md
+          echo "**Verify config**: ${{ steps.verifyConfig.outcome }}" >> lint-report.md
+
+      - name: Golangci linters check for get issue list
+        continue-on-error: true
+        run: |
+          echo "## Issues" >> lint-report.md
+          golangci-lint run ./... > lint-results.md || true
+          grep -q "issues:" lint-results.md && sed -n '/issues:/,$p' -i lint-results.md
+          cat "lint-results.md" >> lint-report.md
+
+      - name: Get used and unused linter lists from config
+        run: |
           golangci-lint linters --color=never > lint-list.md
           sed -i 's/Enabled by your configuration linters:/## Enabled linters/' lint-list.md
           sed -i 's/Disabled by your configuration linters:/## Disabled linters/' lint-list.md
@@ -333,14 +348,6 @@ jobs:
               next
           } { print $0 }' lint-list.md > linters.tmp && mv linters.tmp lint-list.md
           cat "lint-list.md" >> lint-report.md
-
-      - name: Golangci linters check for get issue list
-        continue-on-error: true
-        run: |
-          echo "## Issues" >> lint-report.md
-          golangci-lint run ./... > lint-results.md || true
-          grep -q "issues:" lint-results.md && sed -n '/issues:/,$p' -i lint-results.md
-          cat "lint-results.md" >> lint-report.md
           cat "lint-report.md" >> $GITHUB_STEP_SUMMARY
 
       - name: Upload lint report
@@ -359,6 +366,7 @@ jobs:
       Lint
     ]
     outputs:
+      APP_VERSION:      ${{ steps.app.outputs.VERSION }}
       LINUX_COVERAGE:   ${{ steps.linux.outputs.COVERAGE }}
       DOCKER_COVERAGE:  ${{ steps.docker.outputs.COVERAGE }}
       MACOS_COVERAGE:   ${{ steps.macos.outputs.COVERAGE }}
@@ -376,6 +384,12 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: 1.27.0
+
+      - name: Get app version
+        id: app
+        run: |
+          version=$(go run main.go -v)
+          echo "VERSION=$version" >> $GITHUB_OUTPUT
 
       - name: Code verify and check build
         run: |
@@ -557,16 +571,19 @@ jobs:
           name: lint-report
           path: .
 
-      - name: Add CHANGELOG from git
-        if: ${{ github.event.inputs.Golangci == 'true' }}
+      - name: Generate CHANGELOG by git commits
         run: |
           LATEST_TAG=$(git describe --tags --abbrev=0)
           git --no-pager log "$LATEST_TAG..HEAD" --no-merges \
             --pretty=tformat:"- [%h](https://github.com/Lifailon/lazyjournal/commit/%h): %s" | tac > CHANGELOG.md
+
+      - name: Add CHANGELOG to report
+        if: ${{ github.event.inputs.Changelog == 'true' }}
+        run: |
           echo "# 🌿 CHANGELOG" >> final-report.md
           cat "CHANGELOG.md" >> final-report.md
 
-      - name: Upload test summary report
+      - name: Upload CHANGELOG to artifacts
         uses: actions/upload-artifact@v7
         with:
           name: CHANGELOG
@@ -613,7 +630,7 @@ jobs:
           go run main.go -g >> final-report.md
           echo "\`\`\`" >> final-report.md
           echo "## Audit" >> final-report.md
-          echo "Show audit information: \`lazyjournal -a\`" >> final-report.md
+          echo "Show audit information for Linux runner in GitHub Actions: \`lazyjournal -a\`" >> final-report.md
           echo "\`\`\`yaml" >> final-report.md
           go run main.go -a >> final-report.md
           echo "\`\`\`" >> final-report.md
@@ -667,6 +684,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [Merge]
     if: ${{ github.event.inputs.Wiki == 'true' }}
+    env:
+      APP_VERSION: ${{ needs.Merge.outputs.APP_VERSION  || 'latest' }}
 
     steps:
       - name: Download final report from merge
@@ -678,14 +697,9 @@ jobs:
       - name: Checkout Wiki repository
         run: git clone https://github.com/Lifailon/lazyjournal.wiki wiki
 
-      - name: Install Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.27.0
-        
       - name: Update markdown report to Wiki
         run: |
-          echo -e "# Report for $(go run main.go -v) release\n" > wiki/home.md
+          echo -e "# Report for $APP_VERSION release\n" > wiki/home.md
           echo -e 'The test coverage report in `html` format using [go-coverage-report](https://github.com/marketplace/actions/go-coverage-report) is available [here](https://raw.githubusercontent.com/wiki/Lifailon/lazyjournal/coverage.html).\n' >> wiki/home.md
           echo -e 'During testing, the interface operation is checked in the disabled `tcell` mode, as well as the reading and coloring time of all available logs in Linux, macOS and Windows systems.\n' >> wiki/home.md
           echo -e 'To combine test results from different systems [gosovmerge](https://github.com/wadey/gocovmerge) is used.\n' >> wiki/home.md
