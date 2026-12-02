@@ -47,6 +47,8 @@ tasks:
     cmds:
       - go clean -cache -modcache -testcache
 
+  # Run
+
   check:
     desc: Run go vet and build check
     cmds:
@@ -59,6 +61,16 @@ tasks:
       - check
     cmds:
       - go run main.go
+
+  install-air:
+    desc: Install air
+    cmds:
+      - go install github.com/air-verse/air@latest
+
+  dev:
+    desc: Live reload Go app
+    cmds:
+      - air
 
   # Test
 
@@ -288,13 +300,12 @@ tasks:
           --with-nth=2.. --bind 'enter:become(task git-switch-commit SHA={1})'
 
   git-switch-commit:
-    desc: Switch to specified commit
+    desc: Save changes to stash and switch to specified commit
     cmds:
       - git diff --quiet || git stash -u
       - git switch --detach {{.SHA}}
 
-  git-rollback-main:
-    desc: Rollback to main branch
+  git-rollback:
+    desc: Rollback from stash
     cmds:
-      - git switch main
       - git stash pop || true
