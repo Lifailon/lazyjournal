@@ -40,7 +40,7 @@ if ($null -ne $GITHUB_LATEST_VERSION) {
     Write-Host " (version:" -NoNewline
     Write-Host " $GITHUB_LATEST_VERSION" -ForegroundColor Green -NoNewline
     Write-Host ") and configuration in" -NoNewline
-    Write-Host " $binPath\config.yml" -ForegroundColor Blue
+    Write-Host " $configPath\config.yml" -ForegroundColor Blue
     Write-Host "To launch the interface from anywhere, re-login to the current session"
 } else {
     Write-Host "Error. " -ForegroundColor Red -NoNewline

@@ -1,6 +1,6 @@
 services:
   lazyjournal:
-    image: lifailon/lazyjournal:latest
+    image: lifailon/lazyjournal:${TAG:-latest}
     container_name: lazyjournal
     restart: unless-stopped
     privileged: true

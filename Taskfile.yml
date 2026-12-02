@@ -6,7 +6,6 @@ vars:
   APP_NAME: lazyjournal
   APP_VERSION:
     sh: go run main.go -v
-  TAG: '{{.TAG | default "nightly"}}'
 
 env:
   DOCKER_CONTEXT: rpi-105
@@ -225,6 +224,8 @@ tasks:
     deps: 
       - docker-builder-create
       - docker-builder-start
+    env:
+      TAG: '{{.TAG | default "dev"}}'
     cmds:
       - |
         docker buildx build \
@@ -255,25 +256,39 @@ tasks:
       - docker buildx history logs
 
   # Docker compose
+  # task docker-run TAG=dev
+
+  docker-run:
+    desc: Run container with auto-remove on exit
+    dir: ./docker/debian
+    env:
+      COMPOSE_FILE: docker-compose.yml
+      TAG: '{{.TAG | default "latest"}}'
+    cmds:
+      - docker compose run --rm lazyjournal
 
   docker-up:
-    desc: Start compose service in web mode
+    desc: Start compose service in Web mode
     dir: ./docker/debian
     env:
       COMPOSE_FILE: docker-compose.yml,docker-compose.override.yml
       COMPOSE_PATH_SEPARATOR: ","
+      TAG: '{{.TAG | default "latest"}}'
     cmds:
-      - |
-        docker compose up \
-          --remove-orphans \
-          --force-recreate \
-          --pull never
+      - docker compose up
+      # - docker attach lazyjournal
 
   docker-down:
     desc: Stop compose service
     dir: ./docker/debian
     cmds:
       - docker compose down
+
+  docker-pull:
+    desc: Update image from Docker Hub
+    dir: ./docker/debian
+    cmds:
+      - docker compose pull
 
   docker-logs:
     desc: Show docker logs
