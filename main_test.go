@@ -4249,6 +4249,187 @@ func TestParseConfig(t *testing.T) {
 	}
 }
 
+func TestSelectedTitleColorConfig(t *testing.T) {
+	tests := []struct {
+		name        string
+		yaml        string
+		inheritedFg gocui.Attribute
+		wantStr     string
+		wantAttr    gocui.Attribute
+		wantError   bool
+	}{
+		{
+			name:     "scalar color",
+			yaml:     "interface:\n  selectedTitleColor: yellow\n",
+			wantStr:  "yellow",
+			wantAttr: gocui.ColorYellow,
+		},
+		{
+			name:     "flow list color and bold",
+			yaml:     "interface:\n  selectedTitleColor: [green, bold]\n",
+			wantStr:  "green, bold",
+			wantAttr: gocui.ColorGreen | gocui.AttrBold,
+		},
+		{
+			name:     "block list multiple attributes",
+			yaml:     "interface:\n  selectedTitleColor:\n    - cyan\n    - bold\n    - underline\n    - italic\n",
+			wantStr:  "cyan, bold, underline, italic",
+			wantAttr: gocui.ColorCyan | gocui.AttrBold | gocui.AttrUnderline | gocui.AttrItalic,
+		},
+		{
+			name:     "all awesome-gocui style attributes",
+			yaml:     "interface:\n  selectedTitleColor: [magenta, bold, underline, reverse, italic, dim, blink, strikethrough]\n",
+			wantStr:  "magenta, bold, underline, reverse, italic, dim, blink, strikethrough",
+			wantAttr: gocui.ColorMagenta | gocui.AttrBold | gocui.AttrUnderline | gocui.AttrReverse | gocui.AttrItalic | gocui.AttrDim | gocui.AttrBlink | gocui.AttrStrikeThrough,
+		},
+		{
+			name:     "attribute before color and case-insensitive",
+			yaml:     "interface:\n  selectedTitleColor: [\" BOLD \", \"RED\"]\n",
+			wantStr:  " BOLD , RED",
+			wantAttr: gocui.ColorRed | gocui.AttrBold,
+		},
+		{
+			name:     "style only keeps default color",
+			yaml:     "interface:\n  selectedTitleColor: [bold, italic]\n",
+			wantStr:  "bold, italic",
+			wantAttr: gocui.ColorGreen | gocui.AttrBold | gocui.AttrItalic,
+		},
+		{
+			name:     "explicit default color with bold and default foreground",
+			yaml:     "interface:\n  selectedTitleColor: [default, bold]\n",
+			wantStr:  "default, bold",
+			wantAttr: gocui.ColorDefault | gocui.AttrBold,
+		},
+		{
+			name:        "explicit default color with bold inherits non-default foreground",
+			yaml:        "interface:\n  selectedTitleColor: [default, bold]\n",
+			inheritedFg: gocui.ColorCyan,
+			wantStr:     "default, bold",
+			wantAttr:    gocui.ColorCyan | gocui.AttrBold,
+		},
+		{
+			name:        "explicit default color without style stays ColorDefault",
+			yaml:        "interface:\n  selectedTitleColor: [default]\n",
+			inheritedFg: gocui.ColorCyan,
+			wantStr:     "default",
+			wantAttr:    gocui.ColorDefault,
+		},
+		{
+			name:     "empty string falls back to default",
+			yaml:     "interface:\n  selectedTitleColor: \"\"\n",
+			wantStr:  "",
+			wantAttr: gocui.ColorGreen,
+		},
+		{
+			name:     "null falls back to default",
+			yaml:     "interface:\n  selectedTitleColor: null\n",
+			wantStr:  "",
+			wantAttr: gocui.ColorGreen,
+		},
+		{
+			name:     "empty list falls back to default",
+			yaml:     "interface:\n  selectedTitleColor: []\n",
+			wantStr:  "",
+			wantAttr: gocui.ColorGreen,
+		},
+		{
+			name:     "unknown attribute ignored while valid tokens apply",
+			yaml:     "interface:\n  selectedTitleColor: [blue, unknown, dim]\n",
+			wantStr:  "blue, unknown, dim",
+			wantAttr: gocui.ColorBlue | gocui.AttrDim,
+		},
+		{
+			name:     "multiple colors uses last valid color without corrupting bits",
+			yaml:     "interface:\n  selectedTitleColor: [green, red, bold]\n",
+			wantStr:  "green, red, bold",
+			wantAttr: gocui.ColorRed | gocui.AttrBold,
+		},
+		{
+			name:      "mapping returns yaml syntax error",
+			yaml:      "interface:\n  selectedTitleColor:\n    color: green\n",
+			wantError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Config{}
+			_, err := c.parseConfig([]byte(tc.yaml), "test.yml")
+			if tc.wantError {
+				if !errors.Is(err, ErrYamlSyntax) {
+					t.Fatalf("expected ErrYamlSyntax, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseConfig unexpected error: %v", err)
+			}
+			if got := c.Interface.SelectedTitleColor.String(); got != tc.wantStr {
+				t.Fatalf("String() = %q, want %q", got, tc.wantStr)
+			}
+			if got := parseColorStyle(c.Interface.SelectedTitleColor, gocui.ColorGreen, tc.inheritedFg); got != tc.wantAttr {
+				t.Fatalf("parseColorStyle() = %#x, want %#x", uint64(got), uint64(tc.wantAttr))
+			}
+		})
+	}
+}
+
+func TestSelectedTitleColorApplyAndFocus(t *testing.T) {
+	tests := []struct {
+		name           string
+		yaml           string
+		wantFgColor    gocui.Attribute
+		wantTitleColor gocui.Attribute
+	}{
+		{
+			name:           "default with bold inherits non-default foregroundColor",
+			yaml:           "interface:\n  foregroundColor: cyan\n  selectedTitleColor: [default, bold]\n",
+			wantFgColor:    gocui.ColorCyan,
+			wantTitleColor: gocui.ColorCyan | gocui.AttrBold,
+		},
+		{
+			name:           "default without style keeps ColorDefault for gocui fallback",
+			yaml:           "interface:\n  foregroundColor: cyan\n  selectedTitleColor: [default]\n",
+			wantFgColor:    gocui.ColorCyan,
+			wantTitleColor: gocui.ColorDefault,
+		},
+		{
+			name:           "explicit color and multiple styles override foregroundColor",
+			yaml:           "interface:\n  foregroundColor: cyan\n  selectedTitleColor: [yellow, bold, underline]\n",
+			wantFgColor:    gocui.ColorCyan,
+			wantTitleColor: gocui.ColorYellow | gocui.AttrBold | gocui.AttrUnderline,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Config{}
+			if _, err := c.parseConfig([]byte(tc.yaml), "test.yml"); err != nil {
+				t.Fatalf("parseConfig: %v", err)
+			}
+
+			app := newTestApp()
+			app.applyInterfaceColors(c.Interface)
+			if app.foregroundColor != tc.wantFgColor {
+				t.Fatalf("foregroundColor = %#x, want %#x", uint64(app.foregroundColor), uint64(tc.wantFgColor))
+			}
+
+			g := newTestGui(t, "services", "varLogs")
+			g.FgColor = app.foregroundColor
+			app.globalCurrentView = "varLogs"
+			app.restoreMainFocus(g)
+
+			v := g.CurrentView()
+			if v == nil || v.Name() != "varLogs" {
+				t.Fatalf("expected focused view varLogs, got %v", v)
+			}
+			if v.TitleColor != tc.wantTitleColor {
+				t.Fatalf("focused view TitleColor = %#x, want %#x", uint64(v.TitleColor), uint64(tc.wantTitleColor))
+			}
+		})
+	}
+}
+
 func TestGetConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
