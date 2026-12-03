@@ -1,3 +1,8 @@
+# The configuration is validated using a JSON schema.
+# All parameters include descriptions, as well as a drop-down list of available values.
+# yaml-language-server: $schema=./config.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Lifailon/lazyjournal/refs/heads/main/config.schema.json
+
 # Default flag values
 settings:
   loggingEnable: false
@@ -14,13 +19,9 @@ settings:
   wrapModeDisable: false
   colorModeDisable: false
   colorActionsDisable: false
-  # Filter the list of user and system units by type (e.g. service,timer,scope,socket,mount)
   unitType: service
-  # Filter the list of system journals by field (e.g. _UID/_PID/_COMM/_EXE/_CMDLINE)
   journalField: SYSLOG_IDENTIFIER
-  # Filter the log output by priority (available values: debug, info, notice, warning, err, crit, alert, emerg)
   journalPriority: debug
-  # Filter the log output by system boot period (e.g., 0 for the current boot, -1 for the previous one, etc.)
   journalBootPeriod: all
   customPath: ""
   dockerStreamOnly: false
@@ -31,17 +32,11 @@ settings:
 
 # Default interface settings
 interface:
-  # Lists in panels when the interface is started
-  # Available system log lists: systemUnits, userUnits, systemJournals, kernelBoot, auditd
   systemLogList: systemUnits
-  # Available file log lists: varlog, customPath, descriptor
   fileLogList: varlog
-  # Available container log lists: docker, compose, podman, kubernetes
   containerLogList: docker
-  # Enable filtering by date when the interface is started (today by default)
   sinceDateFilterMode: false
   untilDateFilterMode: false
-  # Available colors: default, green, black, yellow, red, blue, cyan, magenta, white
   foregroundColor: default
   backgroundColor: default
   selectedForegroundColor: black
@@ -53,9 +48,7 @@ interface:
   selectedTitleColor: green
   errorColor: red
 
-# Available hotkeys:
-# a-z, shift+<a-z>, ctrl+<a-z>, 0-9, f1-f12 and any other symbols
-# tab, shift+tab, enter, space, backspace, del/delete and esc/escape
+# Hotkey settings
 hotkeys:
   showHelp: f1
   showManager: f2
