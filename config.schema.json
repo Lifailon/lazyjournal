@@ -1,0 +1,812 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "lazyjournal configuration",
+    "description": "Configuration schema for lazyjournal.",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "settings": {
+            "$ref": "#/$defs/settings"
+        },
+        "interface": {
+            "$ref": "#/$defs/interface"
+        },
+        "hotkeys": {
+            "$ref": "#/$defs/hotkeys"
+        },
+        "ssh": {
+            "$ref": "#/$defs/ssh"
+        }
+    },
+    "$defs": {
+        "color": {
+            "type": "string",
+            "enum": [
+                "default",
+                "green",
+                "black",
+                "yellow",
+                "red",
+                "blue",
+                "cyan",
+                "magenta",
+                "white"
+            ]
+        },
+        "styleToken": {
+            "type": "string",
+            "enum": [
+                "default",
+                "green",
+                "black",
+                "yellow",
+                "red",
+                "blue",
+                "cyan",
+                "magenta",
+                "white",
+                "bold",
+                "underline",
+                "reverse",
+                "italic",
+                "dim",
+                "blink",
+                "strikethrough"
+            ]
+        },
+        "selectedTitleColor": {
+            "oneOf": [
+                {
+                    "$ref": "#/$defs/color"
+                },
+                {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/styleToken"
+                    }
+                }
+            ],
+            "default": "green",
+            "description": "A color or a list of color and text attributes, e.g. [green, bold]."
+        },
+        "hotkey": {
+            "type": "string",
+            "description": "Keyboard shortcut: printable ASCII character, f1-f12, ctrl/shift/alt combination, or named key (tab, enter, space, etc.).",
+            "enum": [
+                "!",
+                "\"",
+                "#",
+                "$",
+                "%",
+                "&",
+                "'",
+                "(",
+                ")",
+                "*",
+                "+",
+                ",",
+                "-",
+                ".",
+                "/",
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+                ":",
+                ";",
+                "<",
+                "=",
+                ">",
+                "?",
+                "@",
+                "[",
+                "\\",
+                "]",
+                "^",
+                "_",
+                "`",
+                "a",
+                "b",
+                "c",
+                "d",
+                "e",
+                "f",
+                "g",
+                "h",
+                "i",
+                "j",
+                "k",
+                "l",
+                "m",
+                "n",
+                "o",
+                "p",
+                "q",
+                "r",
+                "s",
+                "t",
+                "u",
+                "v",
+                "w",
+                "x",
+                "y",
+                "z",
+                "{",
+                "|",
+                "}",
+                "~",
+                "f1",
+                "f2",
+                "f3",
+                "f4",
+                "f5",
+                "f6",
+                "f7",
+                "f8",
+                "f9",
+                "f10",
+                "f11",
+                "f12",
+                "ctrl+a",
+                "ctrl+b",
+                "ctrl+c",
+                "ctrl+d",
+                "ctrl+e",
+                "ctrl+f",
+                "ctrl+g",
+                "ctrl+h",
+                "ctrl+i",
+                "ctrl+j",
+                "ctrl+k",
+                "ctrl+l",
+                "ctrl+m",
+                "ctrl+n",
+                "ctrl+o",
+                "ctrl+p",
+                "ctrl+q",
+                "ctrl+r",
+                "ctrl+s",
+                "ctrl+t",
+                "ctrl+u",
+                "ctrl+v",
+                "ctrl+w",
+                "ctrl+x",
+                "ctrl+y",
+                "ctrl+z",
+                "shift+a",
+                "shift+b",
+                "shift+c",
+                "shift+d",
+                "shift+e",
+                "shift+f",
+                "shift+g",
+                "shift+h",
+                "shift+i",
+                "shift+j",
+                "shift+k",
+                "shift+l",
+                "shift+m",
+                "shift+n",
+                "shift+o",
+                "shift+p",
+                "shift+q",
+                "shift+r",
+                "shift+s",
+                "shift+t",
+                "shift+u",
+                "shift+v",
+                "shift+w",
+                "shift+x",
+                "shift+y",
+                "shift+z",
+                "tab",
+                "shift+tab",
+                "enter",
+                "space",
+                "backspace",
+                "del",
+                "delete",
+                "esc",
+                "escape",
+                "alt+f1",
+                "alt+f2",
+                "alt+f3",
+                "alt+f4",
+                "alt+f5",
+                "alt+f6",
+                "alt+f7",
+                "alt+f8",
+                "alt+f9",
+                "alt+f10",
+                "alt+f11",
+                "alt+f12",
+                "alt+ctrl+a",
+                "alt+ctrl+b",
+                "alt+ctrl+c",
+                "alt+ctrl+d",
+                "alt+ctrl+e",
+                "alt+ctrl+f",
+                "alt+ctrl+g",
+                "alt+ctrl+h",
+                "alt+ctrl+i",
+                "alt+ctrl+j",
+                "alt+ctrl+k",
+                "alt+ctrl+l",
+                "alt+ctrl+m",
+                "alt+ctrl+n",
+                "alt+ctrl+o",
+                "alt+ctrl+p",
+                "alt+ctrl+q",
+                "alt+ctrl+r",
+                "alt+ctrl+s",
+                "alt+ctrl+t",
+                "alt+ctrl+u",
+                "alt+ctrl+v",
+                "alt+ctrl+w",
+                "alt+ctrl+x",
+                "alt+ctrl+y",
+                "alt+ctrl+z",
+                "alt+tab",
+                "alt+shift+tab",
+                "alt+enter",
+                "alt+space",
+                "alt+backspace",
+                "alt+del",
+                "alt+delete",
+                "alt+esc",
+                "alt+escape"
+            ]
+        },
+        "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Default flag values.",
+            "properties": {
+                "loggingEnable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Enable logging of executed commands while the application is running."
+                },
+                "loggingPath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "default": "lazyjournal.log",
+                    "description": "Path to the application log file."
+                },
+                "loggingType": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "json"
+                    ],
+                    "default": "text",
+                    "description": "Application log format."
+                },
+                "tailModeDisable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Disable streaming by default (load logs once).."
+                },
+                "tailModeLines": {
+                    "type": "integer",
+                    "enum": [
+                        200,
+                        500,
+                        1000,
+                        5000,
+                        10000,
+                        20000,
+                        30000,
+                        40000,
+                        50000,
+                        100000,
+                        150000,
+                        200000
+                    ],
+                    "default": 10000,
+                    "description": "Number of log lines to load."
+                },
+                "updateInterval": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 10,
+                    "default": 5,
+                    "description": "Log refresh interval in seconds."
+                },
+                "ignoreCaseFilter": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Ignore case when filtering in any mode."
+                },
+                "minSymbolFilter": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "default": 3,
+                    "description": "Minimum number of symbols for filtering."
+                },
+                "delayFilter": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 2000,
+                    "default": 500,
+                    "description": "Debounce delay before filtering in milliseconds."
+                },
+                "timezoneFilter": {
+                    "type": "string",
+                    "pattern": "^[+-][0-9]{2}:[0-9]{2}$",
+                    "default": "+00:00",
+                    "description": "UTC offset for date filtering."
+                },
+                "mouseDisable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Disable mouse support."
+                },
+                "wrapModeDisable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Disable line wrapping in the log view."
+                },
+                "colorModeDisable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Disable ANSI color highlighting."
+                },
+                "colorActionsDisable": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Disable coloring for actions (blue group)."
+                },
+                "unitType": {
+                    "type": "string",
+                    "pattern": "^(service|mount|swap|socket|target|device|automount|timer|path|slice|scope)(,(service|mount|swap|socket|target|device|automount|timer|path|slice|scope))*$",
+                    "enum": [
+                        "service",
+                        "mount",
+                        "swap",
+                        "socket",
+                        "target",
+                        "device",
+                        "automount",
+                        "timer",
+                        "path",
+                        "slice",
+                        "scope"
+                    ],
+                    "default": "service",
+                    "description": "Filter the list of user and system units by a comma-separated list of types. \n Example: service or service,scope \n Use the command 'systemctl --type=help' to get a list of all available unit types."
+                },
+                "journalField": {
+                    "type": "string",
+                    "enum": [
+                        "_AUDIT_LOGINUID",
+                        "_AUDIT_SESSION",
+                        "_BOOT_ID",
+                        "_CAP_EFFECTIVE",
+                        "_CMDLINE",
+                        "_COMM",
+                        "_EXE",
+                        "_GID",
+                        "_HOSTNAME",
+                        "_MACHINE_ID",
+                        "_PID",
+                        "_RUNTIME_SCOPE",
+                        "_SELINUX_CONTEXT",
+                        "_SOURCE_BOOTTIME_TIMESTAMP",
+                        "_SOURCE_MONOTONIC_TIMESTAMP",
+                        "_SOURCE_REALTIME_TIMESTAMP",
+                        "_STREAM_ID",
+                        "_SYSTEMD_CGROUP",
+                        "_SYSTEMD_INVOCATION_ID",
+                        "_SYSTEMD_OWNER_UID",
+                        "_SYSTEMD_SESSION",
+                        "_SYSTEMD_SLICE",
+                        "_SYSTEMD_UNIT",
+                        "_SYSTEMD_USER_SLICE",
+                        "_SYSTEMD_USER_UNIT",
+                        "_TRANSPORT",
+                        "_UID",
+                        "CODE_FILE",
+                        "CODE_FUNC",
+                        "CODE_LINE",
+                        "CONFIG_FILE",
+                        "CONFIG_LINE",
+                        "CPU_USAGE_NSEC",
+                        "INTERFACE",
+                        "INVOCATION_ID",
+                        "JOB_ID",
+                        "JOB_RESULT",
+                        "JOB_TYPE",
+                        "LEADER",
+                        "MEMORY_PEAK",
+                        "MEMORY_SWAP_PEAK",
+                        "MESSAGE",
+                        "MESSAGE_ID",
+                        "N_DROPPED",
+                        "OBJECT_CAP_EFFECTIVE",
+                        "OBJECT_CMDLINE",
+                        "OBJECT_COMM",
+                        "OBJECT_EXE",
+                        "OBJECT_GID",
+                        "OBJECT_PID",
+                        "OBJECT_SELINUX_CONTEXT",
+                        "OBJECT_SYSTEMD_CGROUP",
+                        "OBJECT_SYSTEMD_INVOCATION_ID",
+                        "OBJECT_SYSTEMD_SLICE",
+                        "OBJECT_SYSTEMD_UNIT",
+                        "OBJECT_UID",
+                        "PRIORITY",
+                        "SESSION_ID",
+                        "SYSLOG_FACILITY",
+                        "SYSLOG_IDENTIFIER",
+                        "SYSLOG_PID",
+                        "SYSLOG_TIMESTAMP",
+                        "TID",
+                        "UNIT",
+                        "USER_ID",
+                        "USER_INVOCATION_ID",
+                        "USER_UNIT"
+                    ],
+                    "default": "SYSLOG_IDENTIFIER",
+                    "description": "Filter the list of system journals by field. \n Example: _SYSTEMD_UNIT or _COMM \n Use the command 'journalctl --fields' to get a list of all available fields."
+                },
+                "journalPriority": {
+                    "type": "string",
+                    "enum": [
+                        "debug",
+                        "info",
+                        "notice",
+                        "warning",
+                        "err",
+                        "crit",
+                        "alert",
+                        "emerg"
+                    ],
+                    "default": "debug",
+                    "description": "Minimum priority for journald log filtering."
+                },
+                "journalBootPeriod": {
+                    "type": "string",
+                    "pattern": "^(all|-?[0-9]+)$",
+                    "default": "all",
+                    "description": "System boot period for filtering logs from journald: all, 0, -1, or another boot number."
+                },
+                "customPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Custom full path for file log search (defaults to the current user's home directory)."
+                },
+                "dockerStreamOnly": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Use only the default Docker streaming mode (without attempting to read JSON from the file system)."
+                },
+                "dockerContext": {
+                    "type": "string",
+                    "default": "default",
+                    "description": "Docker context."
+                },
+                "podmanContext": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Podman context."
+                },
+                "kubernetesContext": {
+                    "type": "string",
+                    "default": "default",
+                    "description": "Kubernetes context."
+                },
+                "kubernetesNamespace": {
+                    "type": "string",
+                    "default": "all",
+                    "description": "Kubernetes namespace."
+                }
+            }
+        },
+        "interface": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Default interface settings.",
+            "properties": {
+                "systemLogList": {
+                    "type": "string",
+                    "enum": [
+                        "systemUnits",
+                        "userUnits",
+                        "systemJournals",
+                        "kernelBoot",
+                        "auditd"
+                    ],
+                    "default": "systemUnits",
+                    "description": "System log list shown at startup."
+                },
+                "fileLogList": {
+                    "type": "string",
+                    "enum": [
+                        "varlog",
+                        "customPath",
+                        "descriptor"
+                    ],
+                    "default": "varlog",
+                    "description": "File log list shown at startup."
+                },
+                "containerLogList": {
+                    "type": "string",
+                    "enum": [
+                        "docker",
+                        "compose",
+                        "podman",
+                        "kubernetes"
+                    ],
+                    "default": "docker",
+                    "description": "Container log list shown at startup."
+                },
+                "sinceDateFilterMode": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Enable date filtering from today at startup."
+                },
+                "untilDateFilterMode": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Enable date filtering until today at startup."
+                },
+                "foregroundColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "default",
+                    "description": "Interface foreground color."
+                },
+                "backgroundColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "default",
+                    "description": "Interface background color."
+                },
+                "selectedForegroundColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "black",
+                    "description": "Selected line foreground color."
+                },
+                "selectedBackgroundColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "green",
+                    "description": "Selected line background color."
+                },
+                "frameColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "default",
+                    "description": "Inactive frame color."
+                },
+                "titleColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "default",
+                    "description": "Inactive title color."
+                },
+                "selectedFrameColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "green",
+                    "description": "Active frame color."
+                },
+                "selectedTitleColor": {
+                    "$ref": "#/$defs/selectedTitleColor",
+                    "default": "green",
+                    "description": "The title supports either a single color or a list consisting of a color and text attributes. \n Example: [green, bold] \n Use an array '[]' to access all available colors and attributes."
+                },
+                "errorColor": {
+                    "$ref": "#/$defs/color",
+                    "default": "red",
+                    "description": "Error color."
+                }
+            }
+        },
+        "hotkeys": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Hotkey settings.",
+            "properties": {
+                "showHelp": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "f1",
+                    "description": "Show help."
+                },
+                "showManager": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "f2",
+                    "description": "Show SSH and Docker/Kubernetes context manager."
+                },
+                "switchWindow": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "tab",
+                    "description": "Switch to next window."
+                },
+                "backSwitchWindows": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "shift+tab",
+                    "description": "Switch to previous window."
+                },
+                "up": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "k",
+                    "description": "Move up."
+                },
+                "quickUp": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "shift+k",
+                    "description": "Move up quickly (after 10 lines)."
+                },
+                "veryQuickUp": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+k",
+                    "description": "Move up very quickly (after 10 lines in lists and 500 in logs)."
+                },
+                "switchFilterMode": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+k",
+                    "description": "Switch filter mode forward."
+                },
+                "down": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "j",
+                    "description": "Move down."
+                },
+                "quickDown": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "shift+j",
+                    "description": "Move down quickly (after 10 lines."
+                },
+                "veryQuickDown": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+j",
+                    "description": "Move down very quickly (after 10 lines in lists and 500 in logs)."
+                },
+                "backSwitchFilterMode": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+j",
+                    "description": "Switch filter mode backward."
+                },
+                "left": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "h",
+                    "description": "Switch list left."
+                },
+                "right": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "l",
+                    "description": "Switch list right."
+                },
+                "disableFilterByDate": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "delete",
+                    "description": "Disable date filter."
+                },
+                "loadJournal": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "enter",
+                    "description": "Load selected journal."
+                },
+                "goToFilter": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "/",
+                    "description": "Go to filter input."
+                },
+                "goToEnd": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+e",
+                    "description": "Go to end of log."
+                },
+                "goToTop": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+a",
+                    "description": "Go to top of log."
+                },
+                "tailModeMore": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "]",
+                    "description": "Increase the number of lines for log loading."
+                },
+                "tailModeLess": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "[",
+                    "description": "Decrease the number of lines for log loading."
+                },
+                "updateIntervalMore": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "}",
+                    "description": "Increase refresh interval (by default '{' is 'shift+[')."
+                },
+                "updateIntervalLess": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "{",
+                    "description": "Decrease refresh interval (by default '}' is 'shift+]')."
+                },
+                "autoUpdateJournal": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+u",
+                    "description": "Enable or disable log streaming (tail mode)"
+                },
+                "updateJournal": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+r",
+                    "description": "Update log now."
+                },
+                "updateLists": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+q",
+                    "description": "Update all lists (reload content)."
+                },
+                "switchIgnoreCaseFilter": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+i",
+                    "description": "Switch ignore-case filtering for all modes."
+                },
+                "switchColorMode": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+w",
+                    "description": "Enable or disable color highlighting."
+                },
+                "switchPriority": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+p",
+                    "description": "Switch priority for filtering logs from journald."
+                },
+                "switchSystemBootPeriod": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+b",
+                    "description": "Switch system boot period for filtering logs from journald."
+                },
+                "switchDockerMode": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+d",
+                    "description": "Switch the Docker log source mode (stream or JSON)."
+                },
+                "switchStreamMode": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+s",
+                    "description": "Switch Docker stream mode (stdout, stderr or all)."
+                },
+                "switchKubePreviousPods": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+o",
+                    "description": "Switch Kubernetes log reading mode to the previous pod."
+                },
+                "timestampShow": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+t",
+                    "description": "Switch timestamps."
+                },
+                "copyToClipboard": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "shift+c",
+                    "description": "Copy visible log text to clipboard using OSC 52 (if supported by your terminal)."
+                },
+                "exit": {
+                    "$ref": "#/$defs/hotkey",
+                    "default": "ctrl+c",
+                    "description": "Exit."
+                }
+            }
+        },
+        "ssh": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "hosts": {
+                    "type": "array",
+                    "default": [],
+                    "description": "SSH hosts with optional ssh flags.",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                }
+            }
+        }
+    }
+}
