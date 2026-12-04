@@ -72,8 +72,197 @@
         },
         "hotkey": {
             "type": "string",
-            "pattern": "^(?:alt\\+(?:f(?:[1-9]|1[0-2])|ctrl\\+[a-z]|tab|enter|space|backspace|del(?:ete)?|esc(?:ape)?)|shift\\+[a-z]|ctrl\\+[a-z]|f(?:[1-9]|1[0-2])|shift\\+tab|tab|enter|space|backspace|del(?:ete)?|esc(?:ape)?|.)$",
-            "description": "Single character, f1-f12, ctrl+a..z, alt+<key>, shift+<a-z>, shift+tab, tab, enter, space, backspace, del/delete, esc/escape."
+            "description": "Keyboard shortcut: printable ASCII character, f1-f12, ctrl/shift/alt combination, or named key (tab, enter, space, etc.).",
+            "enum": [
+                "!",
+                "\"",
+                "#",
+                "$",
+                "%",
+                "&",
+                "'",
+                "(",
+                ")",
+                "*",
+                "+",
+                ",",
+                "-",
+                ".",
+                "/",
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+                ":",
+                ";",
+                "<",
+                "=",
+                ">",
+                "?",
+                "@",
+                "[",
+                "\\",
+                "]",
+                "^",
+                "_",
+                "`",
+                "a",
+                "b",
+                "c",
+                "d",
+                "e",
+                "f",
+                "g",
+                "h",
+                "i",
+                "j",
+                "k",
+                "l",
+                "m",
+                "n",
+                "o",
+                "p",
+                "q",
+                "r",
+                "s",
+                "t",
+                "u",
+                "v",
+                "w",
+                "x",
+                "y",
+                "z",
+                "{",
+                "|",
+                "}",
+                "~",
+                "f1",
+                "f2",
+                "f3",
+                "f4",
+                "f5",
+                "f6",
+                "f7",
+                "f8",
+                "f9",
+                "f10",
+                "f11",
+                "f12",
+                "ctrl+a",
+                "ctrl+b",
+                "ctrl+c",
+                "ctrl+d",
+                "ctrl+e",
+                "ctrl+f",
+                "ctrl+g",
+                "ctrl+h",
+                "ctrl+i",
+                "ctrl+j",
+                "ctrl+k",
+                "ctrl+l",
+                "ctrl+m",
+                "ctrl+n",
+                "ctrl+o",
+                "ctrl+p",
+                "ctrl+q",
+                "ctrl+r",
+                "ctrl+s",
+                "ctrl+t",
+                "ctrl+u",
+                "ctrl+v",
+                "ctrl+w",
+                "ctrl+x",
+                "ctrl+y",
+                "ctrl+z",
+                "shift+a",
+                "shift+b",
+                "shift+c",
+                "shift+d",
+                "shift+e",
+                "shift+f",
+                "shift+g",
+                "shift+h",
+                "shift+i",
+                "shift+j",
+                "shift+k",
+                "shift+l",
+                "shift+m",
+                "shift+n",
+                "shift+o",
+                "shift+p",
+                "shift+q",
+                "shift+r",
+                "shift+s",
+                "shift+t",
+                "shift+u",
+                "shift+v",
+                "shift+w",
+                "shift+x",
+                "shift+y",
+                "shift+z",
+                "tab",
+                "shift+tab",
+                "enter",
+                "space",
+                "backspace",
+                "del",
+                "delete",
+                "esc",
+                "escape",
+                "alt+f1",
+                "alt+f2",
+                "alt+f3",
+                "alt+f4",
+                "alt+f5",
+                "alt+f6",
+                "alt+f7",
+                "alt+f8",
+                "alt+f9",
+                "alt+f10",
+                "alt+f11",
+                "alt+f12",
+                "alt+ctrl+a",
+                "alt+ctrl+b",
+                "alt+ctrl+c",
+                "alt+ctrl+d",
+                "alt+ctrl+e",
+                "alt+ctrl+f",
+                "alt+ctrl+g",
+                "alt+ctrl+h",
+                "alt+ctrl+i",
+                "alt+ctrl+j",
+                "alt+ctrl+k",
+                "alt+ctrl+l",
+                "alt+ctrl+m",
+                "alt+ctrl+n",
+                "alt+ctrl+o",
+                "alt+ctrl+p",
+                "alt+ctrl+q",
+                "alt+ctrl+r",
+                "alt+ctrl+s",
+                "alt+ctrl+t",
+                "alt+ctrl+u",
+                "alt+ctrl+v",
+                "alt+ctrl+w",
+                "alt+ctrl+x",
+                "alt+ctrl+y",
+                "alt+ctrl+z",
+                "alt+tab",
+                "alt+shift+tab",
+                "alt+enter",
+                "alt+space",
+                "alt+backspace",
+                "alt+del",
+                "alt+delete",
+                "alt+esc",
+                "alt+escape"
+            ]
         },
         "settings": {
             "type": "object",
@@ -430,7 +619,7 @@
                 "showManager": {
                     "$ref": "#/$defs/hotkey",
                     "default": "f2",
-                    "description": "Show SSH/context manager."
+                    "description": "Show SSH and Docker/Kubernetes context manager."
                 },
                 "switchWindow": {
                     "$ref": "#/$defs/hotkey",
@@ -450,12 +639,12 @@
                 "quickUp": {
                     "$ref": "#/$defs/hotkey",
                     "default": "shift+k",
-                    "description": "Move up quickly."
+                    "description": "Move up quickly (after 10 lines)."
                 },
                 "veryQuickUp": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+k",
-                    "description": "Move up very quickly."
+                    "description": "Move up very quickly (after 10 lines in lists and 500 in logs)."
                 },
                 "switchFilterMode": {
                     "$ref": "#/$defs/hotkey",
@@ -470,12 +659,12 @@
                 "quickDown": {
                     "$ref": "#/$defs/hotkey",
                     "default": "shift+j",
-                    "description": "Move down quickly."
+                    "description": "Move down quickly (after 10 lines."
                 },
                 "veryQuickDown": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+j",
-                    "description": "Move down very quickly."
+                    "description": "Move down very quickly (after 10 lines in lists and 500 in logs)."
                 },
                 "backSwitchFilterMode": {
                     "$ref": "#/$defs/hotkey",
@@ -500,7 +689,7 @@
                 "loadJournal": {
                     "$ref": "#/$defs/hotkey",
                     "default": "enter",
-                    "description": "Load selected journal or log."
+                    "description": "Load selected journal."
                 },
                 "goToFilter": {
                     "$ref": "#/$defs/hotkey",
@@ -520,82 +709,82 @@
                 "tailModeMore": {
                     "$ref": "#/$defs/hotkey",
                     "default": "]",
-                    "description": "Increase number of log lines."
+                    "description": "Increase the number of lines for log loading."
                 },
                 "tailModeLess": {
                     "$ref": "#/$defs/hotkey",
                     "default": "[",
-                    "description": "Decrease number of log lines."
+                    "description": "Decrease the number of lines for log loading."
                 },
                 "updateIntervalMore": {
                     "$ref": "#/$defs/hotkey",
                     "default": "}",
-                    "description": "Increase refresh interval."
+                    "description": "Increase refresh interval (by default '{' is 'shift+[')."
                 },
                 "updateIntervalLess": {
                     "$ref": "#/$defs/hotkey",
                     "default": "{",
-                    "description": "Decrease refresh interval."
+                    "description": "Decrease refresh interval (by default '}' is 'shift+]')."
                 },
                 "autoUpdateJournal": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+u",
-                    "description": "Toggle auto-update."
+                    "description": "Enable or disable log streaming (tail mode)"
                 },
                 "updateJournal": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+r",
-                    "description": "Refresh journal now."
+                    "description": "Update log now."
                 },
                 "updateLists": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+q",
-                    "description": "Refresh lists."
+                    "description": "Update all lists (reload content)."
                 },
                 "switchIgnoreCaseFilter": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+i",
-                    "description": "Toggle ignore-case filtering."
+                    "description": "Switch ignore-case filtering for all modes."
                 },
                 "switchColorMode": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+w",
-                    "description": "Toggle color mode."
+                    "description": "Enable or disable color highlighting."
                 },
                 "switchPriority": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+p",
-                    "description": "Switch journal priority."
+                    "description": "Switch priority for filtering logs from journald."
                 },
                 "switchSystemBootPeriod": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+b",
-                    "description": "Switch system boot period for logs from journald."
+                    "description": "Switch system boot period for filtering logs from journald."
                 },
                 "switchDockerMode": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+d",
-                    "description": "Switch Docker mode."
+                    "description": "Switch the Docker log source mode (stream or JSON)."
                 },
                 "switchStreamMode": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+s",
-                    "description": "Switch Docker stream mode."
+                    "description": "Switch Docker stream mode (stdout, stderr or all)."
                 },
                 "switchKubePreviousPods": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+o",
-                    "description": "Switch Kubernetes previous pods."
+                    "description": "Switch Kubernetes log reading mode to the previous pod."
                 },
                 "timestampShow": {
                     "$ref": "#/$defs/hotkey",
                     "default": "ctrl+t",
-                    "description": "Toggle timestamps."
+                    "description": "Switch timestamps."
                 },
                 "copyToClipboard": {
                     "$ref": "#/$defs/hotkey",
                     "default": "shift+c",
-                    "description": "Copy visible log text to clipboard."
+                    "description": "Copy visible log text to clipboard using OSC 52 (if supported by your terminal)."
                 },
                 "exit": {
                     "$ref": "#/$defs/hotkey",
