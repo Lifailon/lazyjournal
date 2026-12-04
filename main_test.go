@@ -2027,8 +2027,7 @@ func TestShellQuote(t *testing.T) {
 
 // Проверка построения команды - локальный запуск и SSH с экранированием
 func TestSSHExec(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	localCases := []struct {
 		name string

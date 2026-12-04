@@ -582,7 +582,7 @@ func (app *App) showAudit() {
 		auditText = append(auditText, "  os: "+app.getOS)
 	} else {
 		var name, version string
-		for _, line := range strings.Split(string(data), "\n") {
+		for line := range strings.SplitSeq(string(data), "\n") {
 			if strings.HasPrefix(line, "NAME=") {
 				name = strings.Trim(line[5:], "\"")
 			}
@@ -2282,8 +2282,8 @@ func (app *App) loadServices(journalName string) {
 		err = json.Unmarshal(output, &units)
 		// Если ошибка JSON, создаем массив вручную
 		if err != nil {
-			lines := strings.Split(string(output), "\n")
-			for _, line := range lines {
+			lines := strings.SplitSeq(string(output), "\n")
+			for line := range lines {
 				// Разбиваем строку на поля (эквивалентно: awk '{print $1,$2,$3,$4}')
 				fields := strings.Fields(line)
 				// Пропускаем строки с недостаточным количеством полей
@@ -2317,8 +2317,8 @@ func (app *App) loadServices(journalName string) {
 		var unitFiles []map[string]any
 		err = json.Unmarshal(output, &unitFiles)
 		if err != nil {
-			lines := strings.Split(string(output), "\n")
-			for _, line := range lines {
+			lines := strings.SplitSeq(string(output), "\n")
+			for line := range lines {
 				fields := strings.Fields(line)
 				if len(fields) < 3 {
 					continue
@@ -2488,8 +2488,8 @@ func (app *App) loadServices(journalName string) {
 		// Если JSON невалидный или режим тестирования (Ubuntu 20.04 не поддерживает вывод в формате json)
 		if err != nil || app.testMode {
 			// Парсим вывод построчно
-			lines := strings.Split(string(bootOutput), "\n")
-			for _, line := range lines {
+			lines := strings.SplitSeq(string(bootOutput), "\n")
+			for line := range lines {
 				// Разбиваем строку на массив
 				wordsArray := strings.Fields(line)
 				// 0 d914ebeb67c6428a87f9cfe3861c295d Mon 2024-11-25 12:15:07 MSK—Mon 2024-11-25 18:34:53 MSK
@@ -3149,8 +3149,8 @@ func (app *App) statFiles(paths []string) (map[string]os.FileInfo, error) {
 	}
 	output, _ := cmd.Output()
 	results := make(map[string]os.FileInfo)
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-	for _, line := range lines {
+	lines := strings.SplitSeq(strings.TrimSpace(string(output)), "\n")
+	for line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
@@ -3523,10 +3523,10 @@ func (app *App) loadWinFiles(logPath string) {
 			logName := strings.TrimSuffix(relPath, ".log")
 			logName = strings.ReplaceAll(logName, "\\", " ")
 			// Переопределяем префикс в название пути для списка Program Files (x86)
-			if strings.HasPrefix(logName, "Program Files (x86) ") {
-				logName = "(x86) " + strings.TrimPrefix(logName, "Program Files (x86) ")
-			} else if strings.HasPrefix(logName, "Program Files ") {
-				logName = strings.TrimPrefix(logName, "Program Files ")
+			if after, ok := strings.CutPrefix(logName, "Program Files (x86) "); ok {
+				logName = "(x86) " + after
+			} else if after, ok := strings.CutPrefix(logName, "Program Files "); ok {
+				logName = after
 			}
 			if logName != "" {
 				// Форматирование даты в формат DD.MM.YYYY HH:MM
@@ -5292,13 +5292,13 @@ func removeTimestamp(line string, containerizationSystem string) string {
 	// Удаляем слово до первого пробела для Docker или Podman
 	if containerizationSystem == "docker" || containerizationSystem == "podman" {
 		// Находим индекс первого пробела
-		spaceIndex := strings.Index(line, " ")
+		_, after, ok := strings.Cut(line, " ")
 		// Если пробела нет, возвращаем строку как есть
-		if spaceIndex == -1 {
+		if !ok {
 			return line
 		}
 		// Возвращаем строку начиная с символа после первого пробела
-		return line[spaceIndex+1:]
+		return after
 	} else {
 		// Удаляем второй индекс для compose или kubectl
 		lineArr := strings.Split(line, " ")
@@ -5553,10 +5553,7 @@ func (app *App) renderStatus(v *gocui.View) {
 		return
 	}
 	width, _ := v.Size()
-	padding := width - utf8.RuneCountInString(ansiEscape.ReplaceAllString(line, "")) - utf8.RuneCountInString(help)
-	if padding < 1 {
-		padding = 1
-	}
+	padding := max(width-utf8.RuneCountInString(ansiEscape.ReplaceAllString(line, ""))-utf8.RuneCountInString(help), 1)
 	_, _ = fmt.Fprintln(v, line+strings.Repeat(" ", padding)+"\033[2m"+help+"\033[0m")
 }
 
@@ -5570,8 +5567,8 @@ func statusBool(value bool) string {
 
 // Функция для округления тысячных значений в статусе
 func statusInt(value string) string {
-	if strings.HasSuffix(value, "000") {
-		return strings.TrimSuffix(value, "000") + "K"
+	if before, ok := strings.CutSuffix(value, "000"); ok {
+		return before + "K"
 	}
 	return value
 }
@@ -6094,8 +6091,8 @@ func readLastLines(path string, maxLines int) ([]byte, error) {
 	}
 
 	output := make([]byte, 0, totalSize)
-	for i := len(chunks) - 1; i >= 0; i-- {
-		output = append(output, chunks[i]...)
+	for _, chunk := range slices.Backward(chunks) {
+		output = append(output, chunk...)
 	}
 	return tailBytes(output, maxLines), nil
 }
@@ -7761,8 +7758,8 @@ func (app *App) updateDelimiter(newUpdate bool) {
 	} else {
 		// Ищем индекс строки в массиве с конца
 		delimiterIndex := 0
-		for i := len(app.currentLogLines) - 1; i >= 0; i-- {
-			if app.currentLogLines[i] == app.lastUpdateLine {
+		for i, v := range slices.Backward(app.currentLogLines) {
+			if v == app.lastUpdateLine {
 				delimiterIndex = i
 				break
 			}
@@ -10169,13 +10166,7 @@ func (app *App) nextView(g *gocui.Gui, v *gocui.View) error {
 			"logs",
 			"scrollLogs",
 		}
-		ok := false
-		for _, v := range views {
-			if cView == v {
-				ok = true
-				break
-			}
-		}
+		ok := slices.Contains(views, cView)
 		if !ok {
 			cView = app.globalCurrentView
 		}
@@ -10376,13 +10367,7 @@ func (app *App) backView(g *gocui.Gui, v *gocui.View) error {
 			"logs",
 			"scrollLogs",
 		}
-		ok := false
-		for _, v := range views {
-			if cView == v {
-				ok = true
-				break
-			}
-		}
+		ok := slices.Contains(views, cView)
 		if !ok {
 			cView = app.globalCurrentView
 		}
