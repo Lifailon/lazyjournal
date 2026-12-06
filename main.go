@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -2624,13 +2625,12 @@ func (app *App) loadWinEvents() {
 	app.debugStartTime = time.Now()
 	app.journals = nil
 	// Получаем список, игнорируем ошибки, фильтруем пустые журналы, забираем нужные параметры, сортируем и выводим в формате JSON
-	cmd := exec.Command("powershell", "-Command",
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
 		"Get-WinEvent -ListLog * -ErrorAction Ignore | "+
-			"Where-Object RecordCount -ne 0 | "+
-			"Where-Object RecordCount -ne $null | "+
+			"Where-Object RecordCount | "+
 			"Select-Object LogName,RecordCount | "+
 			"Sort-Object -Descending RecordCount | "+
-			"ConvertTo-Json")
+			"ConvertTo-Json -Compress")
 	if app.logging {
 		slog.Info(cmd.String(), "action", "Loading the windows event logs")
 	}
@@ -3015,63 +3015,106 @@ func (app *App) loadWinEventLog(eventName string) (output []byte) {
 	if eventName == "" {
 		return []byte("")
 	}
-	cmd := exec.Command("powershell", "-Command",
-		"wevtutil qe "+eventName+" /f:text -l:en /c:"+app.logViewCount+
-			" /q:'*[System[TimeCreated[timediff(@SystemTime) <= 2592000000]]]'")
+	cmd := exec.Command("wevtutil", "qe", eventName, "/f:xml", "/e:Events", "-l:en",
+		"/c:"+app.logViewCount,
+		"/q:*[System[TimeCreated[timediff(@SystemTime) <= 2592000000]]]")
 	if app.logging {
 		slog.Info(cmd.String(), "action", "Reading logs from windows event")
 	}
-	eventData, _ := cmd.Output()
-	// Декодирование вывода из Windows-1251 в UTF-8
-	decoder := charmap.Windows1251.NewDecoder()
-	decodeEventData, decodeErr := decoder.Bytes(eventData)
-	if decodeErr == nil {
-		eventData = decodeEventData
+	eventData, err := cmd.Output()
+	if err != nil && app.logging {
+		slog.Info("Error reading windows event log", "error", err)
 	}
-	// Разбиваем вывод на массив
-	eventStrings := strings.Split(string(eventData), "Event[")
-	var eventMessage []string
-	for _, eventString := range eventStrings {
-		var dateTime, eventID, level, description string
-		// Разбиваем элемент массива на строки
-		lines := strings.Split(eventString, "\n")
-		// Флаг для обработки последней строки Description с содержимым Message
-		isDescription := false
-		for _, line := range lines {
-			// Удаляем проблемы во всех строках
-			trimmedLine := strings.TrimSpace(line)
-			switch {
-			// Обновляем формат даты
-			case strings.HasPrefix(trimmedLine, "Date:"):
-				dateTime = strings.ReplaceAll(trimmedLine, "Date: ", "")
-				dateTimeParse := strings.Split(dateTime, "T")
-				if len(dateTimeParse) > 1 {
-					dateParse := strings.Split(dateTimeParse[0], "-")
-					timeParse := strings.Split(dateTimeParse[1], ".")
-					if len(dateParse) > 2 && len(timeParse) > 0 {
-						dateTime = fmt.Sprintf("%s.%s.%s %s", dateParse[2], dateParse[1], dateParse[0], timeParse[0])
-					}
-				}
-			case strings.HasPrefix(trimmedLine, "Event ID:"):
-				eventID = strings.ReplaceAll(trimmedLine, "Event ID: ", "")
-			case strings.HasPrefix(trimmedLine, "Level:"):
-				level = strings.ReplaceAll(trimmedLine, "Level: ", "")
-			case strings.HasPrefix(trimmedLine, "Description:"):
-				// Фиксируем и пропускаем Description
-				isDescription = true
-			case isDescription:
-				// Добавляем до конца текущего массива все не пустые строки
-				if trimmedLine != "" {
-					description += "\n" + trimmedLine
-				}
-			}
-		}
-		if dateTime != "" && eventID != "" && level != "" && description != "" {
-			eventMessage = append(eventMessage, fmt.Sprintf("%s %s (%s): %s", dateTime, level, eventID, strings.TrimSpace(description)))
+	if len(eventData) == 0 {
+		return []byte("")
+	}
+	// wevtutil выводит XML в системной ANSI-кодировке (обычно Windows-1251)
+	if !utf8.Valid(eventData) {
+		if decodeEventData, decodeErr := charmap.Windows1251.NewDecoder().Bytes(eventData); decodeErr == nil {
+			eventData = decodeEventData
 		}
 	}
-	fullMessage := strings.Join(eventMessage, "\n")
-	return []byte(fullMessage)
+	eventMessage := parseWinEventXML(eventData)
+	return []byte(strings.Join(eventMessage, "\n"))
+}
+
+type winEventXML struct {
+	System struct {
+		Provider struct {
+			Name string `xml:"Name,attr"`
+		} `xml:"Provider"`
+		EventID     int `xml:"EventID"`
+		Level       int `xml:"Level"`
+		TimeCreated struct {
+			SystemTime string `xml:"SystemTime,attr"`
+		} `xml:"TimeCreated"`
+		EventRecordID int    `xml:"EventRecordID"`
+		Channel       string `xml:"Channel"`
+		Computer      string `xml:"Computer"`
+	} `xml:"System"`
+	EventData struct {
+		Data []struct {
+			Name  string `xml:"Name,attr"`
+			Value string `xml:",chardata"`
+		} `xml:"Data"`
+	} `xml:"EventData"`
+}
+
+type winEventsXML struct {
+	Events []winEventXML `xml:"Event"`
+}
+
+func parseWinEventXML(eventData []byte) []string {
+	var events winEventsXML
+	if err := xml.Unmarshal(eventData, &events); err != nil {
+		return nil
+	}
+	eventMessage := make([]string, 0, len(events.Events))
+	for _, event := range events.Events {
+		eventMessage = append(eventMessage, formatWinEventXML(event))
+	}
+	return eventMessage
+}
+
+func formatWinEventXML(event winEventXML) string {
+	dateTime := event.System.TimeCreated.SystemTime
+	if parsedTime, err := time.Parse(time.RFC3339Nano, dateTime); err == nil {
+		dateTime = parsedTime.Local().Format("02.01.2006 15:04:05")
+	}
+	level := winEventLevelName(event.System.Level)
+	eventID := strconv.Itoa(event.System.EventID)
+	var description strings.Builder
+	for _, data := range event.EventData.Data {
+		value := strings.TrimSpace(data.Value)
+		if value == "" {
+			continue
+		}
+		if description.Len() > 0 {
+			description.WriteString(" | ")
+		}
+		description.WriteString(value)
+	}
+	if description.Len() == 0 {
+		return fmt.Sprintf("%s %s (%s)", dateTime, level, eventID)
+	}
+	return fmt.Sprintf("%s %s (%s): %s", dateTime, level, eventID, description.String())
+}
+
+func winEventLevelName(level int) string {
+	switch level {
+	case 1:
+		return "Critical"
+	case 2:
+		return "Error"
+	case 3:
+		return "Warning"
+	case 4:
+		return "Information"
+	case 5:
+		return "Verbose"
+	default:
+		return strconv.Itoa(level)
+	}
 }
 
 // ---------------------------------------- Filesystem ----------------------------------------
