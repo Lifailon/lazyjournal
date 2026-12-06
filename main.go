@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -36,6 +35,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Lifailon/lazyjournal/internal/iouring"
+	"github.com/Lifailon/lazyjournal/internal/wevtapi"
 )
 
 var appVersion string = "0.8.8"
@@ -2620,7 +2620,7 @@ func (app *App) loadServices(journalName string) {
 	}
 }
 
-// Функция для загрузки списка всех журналов событий Windows через PowerShell
+// Функция для загрузки списка всех журналов событий Windows через PowerShell или wevtutil el
 func (app *App) loadWinEvents() {
 	app.debugStartTime = time.Now()
 	app.journals = nil
@@ -2861,7 +2861,20 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 				break
 			}
 		}
-		output = app.loadWinEventLog(eventName)
+		output, err = app.loadWinEventLog(eventName)
+		if err != nil && !app.testMode {
+			app.logStateMutex.Lock()
+			app.currentLogLines = []string{}
+			app.filteredLogLines = []string{}
+			app.logStateMutex.Unlock()
+			v, _ := app.gui.View("logs")
+			v.Clear()
+			_, _ = fmt.Fprintln(v, "\033[31mError reading Windows event log:", eventName, err, "\033[0m")
+			return
+		}
+		if err != nil && app.testMode {
+			log.Print("Error: reading Windows event log. ", err)
+		}
 		if len(output) == 0 && !app.testMode {
 			v, _ := app.gui.View("logs")
 			v.Clear()
@@ -3007,99 +3020,60 @@ func (app *App) buildJournaldArgs(selectUnits, serviceName string) []string {
 	return args
 }
 
-// Функция для чтения и парсинга содержимого события Windows через wevtutil
-func (app *App) loadWinEventLog(eventName string) (output []byte) {
+// Читаем и парсим события Windows через wevtapi
+func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 	app.logStateMutex.Lock()
 	app.lastContainerizationSystem = ""
 	app.logStateMutex.Unlock()
 	if eventName == "" {
-		return []byte("")
+		return []byte(""), nil
 	}
-	cmd := exec.Command("wevtutil", "qe", eventName, "/f:xml", "/e:Events", "-l:en",
-		"/c:"+app.logViewCount,
-		"/q:*[System[TimeCreated[timediff(@SystemTime) <= 2592000000]]]")
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Reading logs from windows event")
+	limit, err := strconv.Atoi(app.logViewCount)
+	if err != nil || limit <= 0 {
+		limit = 10000
 	}
-	eventData, err := cmd.Output()
-	if err != nil && app.logging {
-		slog.Info("Error reading windows event log", "error", err)
-	}
-	if len(eventData) == 0 {
-		return []byte("")
-	}
-	// wevtutil выводит XML в системной ANSI-кодировке (обычно Windows-1251)
-	if !utf8.Valid(eventData) {
-		if decodeEventData, decodeErr := charmap.Windows1251.NewDecoder().Bytes(eventData); decodeErr == nil {
-			eventData = decodeEventData
+	events, err := wevtapi.ReadChannel(eventName, limit)
+	if err != nil {
+		if app.logging {
+			slog.Info("Error reading windows event log via wevtapi", "error", err)
 		}
+		return nil, err
 	}
-	eventMessage := parseWinEventXML(eventData)
-	return []byte(strings.Join(eventMessage, "\n"))
+	eventMessage := make([]string, 0, len(events))
+	for _, event := range events {
+		eventMessage = append(eventMessage, formatWinEventNative(event))
+	}
+	return []byte(strings.Join(eventMessage, "\n")), nil
 }
 
-type winEventXML struct {
-	System struct {
-		Provider struct {
-			Name string `xml:"Name,attr"`
-		} `xml:"Provider"`
-		EventID     int `xml:"EventID"`
-		Level       int `xml:"Level"`
-		TimeCreated struct {
-			SystemTime string `xml:"SystemTime,attr"`
-		} `xml:"TimeCreated"`
-		EventRecordID int    `xml:"EventRecordID"`
-		Channel       string `xml:"Channel"`
-		Computer      string `xml:"Computer"`
-	} `xml:"System"`
-	EventData struct {
-		Data []struct {
-			Name  string `xml:"Name,attr"`
-			Value string `xml:",chardata"`
-		} `xml:"Data"`
-	} `xml:"EventData"`
+// Форматируем событие, полученное через нативный wevtapi
+func formatWinEventNative(event wevtapi.Event) string {
+	dateTime := formatWinEventTime(event.SystemTime)
+	level := event.LevelName
+	if level == "" {
+		level = winEventLevelName(event.Level)
+	}
+	message := event.Message
+	if message == "" {
+		message = strings.Join(event.Data, " | ")
+	}
+	message = strings.ReplaceAll(message, "\r\n", "\n")
+	message = strings.ReplaceAll(message, "\r", "\n")
+	if message == "" {
+		return fmt.Sprintf("%s %s (%d)", dateTime, level, event.EventID)
+	}
+	return fmt.Sprintf("%s %s (%d): %s", dateTime, level, event.EventID, message)
 }
 
-type winEventsXML struct {
-	Events []winEventXML `xml:"Event"`
+// Форматируем время события в локальное время
+func formatWinEventTime(systemTime string) string {
+	if parsedTime, err := time.Parse(time.RFC3339Nano, systemTime); err == nil {
+		return parsedTime.Local().Format("02.01.2006 15:04:05")
+	}
+	return systemTime
 }
 
-func parseWinEventXML(eventData []byte) []string {
-	var events winEventsXML
-	if err := xml.Unmarshal(eventData, &events); err != nil {
-		return nil
-	}
-	eventMessage := make([]string, 0, len(events.Events))
-	for _, event := range events.Events {
-		eventMessage = append(eventMessage, formatWinEventXML(event))
-	}
-	return eventMessage
-}
-
-func formatWinEventXML(event winEventXML) string {
-	dateTime := event.System.TimeCreated.SystemTime
-	if parsedTime, err := time.Parse(time.RFC3339Nano, dateTime); err == nil {
-		dateTime = parsedTime.Local().Format("02.01.2006 15:04:05")
-	}
-	level := winEventLevelName(event.System.Level)
-	eventID := strconv.Itoa(event.System.EventID)
-	var description strings.Builder
-	for _, data := range event.EventData.Data {
-		value := strings.TrimSpace(data.Value)
-		if value == "" {
-			continue
-		}
-		if description.Len() > 0 {
-			description.WriteString(" | ")
-		}
-		description.WriteString(value)
-	}
-	if description.Len() == 0 {
-		return fmt.Sprintf("%s %s (%s)", dateTime, level, eventID)
-	}
-	return fmt.Sprintf("%s %s (%s): %s", dateTime, level, eventID, description.String())
-}
-
+// Форматируем уровень события
 func winEventLevelName(level int) string {
 	switch level {
 	case 1:
