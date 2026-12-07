@@ -392,8 +392,8 @@ var (
 	namespaceDescription         = "Use the specified Kubernetes namespace (default: all)"
 	unitTypeDescription          = "Filter the list of user and system units by type, e.g. \"service,timer,scope,socket,mount\" (default: service)"
 	journalFieldDescription      = "Filter the list of system journals by field, e.g. _UID/_PID/_COMM/_EXE/_CMDLINE (default: SYSLOG_IDENTIFIER)"
-	journalPriorityDescription   = "Filter the log output by priority (available values: debug, info, notice, warning, err, crit, alert, emerg)"
-	journalBootDescription       = "Filter the log output by system boot period, e.g. 0 current or -1 previous (default: all)"
+	journalPriorityDescription   = "Filter the journald logs by priority (available values: debug, info, notice, warning, err, crit, alert, emerg)"
+	journalBootDescription       = "Filter the journald logs by system boot period, e.g. 0 current or -1 previous (default: all)"
 	pathDescription              = "Custom the file system path for searching logs (the current user's home directory is used by default)"
 	colorDisableDescription      = "Disable log highlighting (ANSI coloring)"
 	commandColorDescription      = "Log highlighting (ANSI coloring) in command-line mode"
@@ -1660,7 +1660,7 @@ func runGoCui(mock bool) {
 		app.journalPriority = *journalPriorityFlag
 	default:
 		if *journalPriorityFlag != config.Settings.JournalPriority {
-			fmt.Println("Priority " + app.journalPriority + " not found")
+			fmt.Println("Priority " + *journalPriorityFlag + " not found")
 			fmt.Println("Available priorities: debug, info, notice, warning, err, crit, alert and emerg")
 			os.Exit(1)
 		} else {
@@ -3022,7 +3022,7 @@ func (app *App) buildJournaldArgs(selectUnits, serviceName string) []string {
 
 // ---------------------------------------- Windows Events ----------------------------------------
 
-// Читаем и парсим события Windows через wevtapi
+// Читаем и парсим события Windows через wevtapi (#104)
 func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 	app.logStateMutex.Lock()
 	app.lastContainerizationSystem = ""
@@ -3107,6 +3107,68 @@ func winEventLevelName(level int) string {
 		return "Verbose"
 	default:
 		return strconv.Itoa(level)
+	}
+}
+
+// Возвращает отображаемое имя приоритета для текущей ОС в статус баре
+// 8 уровней для journald и 5 для Windows
+func (app *App) priorityLabel() string {
+	if app.getOS != "windows" {
+		return app.journalPriority
+	}
+	switch app.journalPriority {
+	case "debug":
+		return "Verbose"
+	case "info", "notice":
+		return "Information"
+	case "warning":
+		return "Warning"
+	case "err":
+		return "Error"
+	case "crit", "alert", "emerg":
+		return "Critical"
+	default:
+		return app.journalPriority
+	}
+}
+
+// Возвращает следующий приоритет для текущей ОС при переключение с помощью хоткея
+func (app *App) nextJournalPriority() string {
+	if app.getOS == "windows" {
+		switch app.journalPriority {
+		case "debug":
+			return "info"
+		case "info", "notice":
+			return "warning"
+		case "warning":
+			return "err"
+		case "err":
+			return "crit"
+		case "crit", "alert", "emerg":
+			return "debug"
+		default:
+			return "debug"
+		}
+	}
+	switch app.journalPriority {
+	case "debug":
+		return "info"
+	case "info":
+		return "notice"
+	case "notice":
+		return "warning"
+	case "warning":
+		return "err"
+	case "err":
+		return "crit"
+	case "crit":
+		return "alert"
+	case "alert":
+		return "emerg"
+	case "emerg":
+		return "debug"
+	default:
+		return app.journalPriority
 	}
 }
 
@@ -5563,7 +5625,7 @@ func (app *App) renderStatus(v *gocui.View) {
 		statusBool(!app.colorModeDisable),
 		statusBool(app.ignoreCaseFilter),
 		statusString(app.filterByDateStatus),
-		statusString(app.journalPriority),
+		statusString(app.priorityLabel()),
 		statusString(app.filterByBootStatus),
 	)
 	line := fmt.Sprintf(
@@ -5620,13 +5682,13 @@ func statusString(value string) string {
 		return "\033[33m" + "off" + "\033[0m" // Yellow
 	case "stream", "since", "until", "since & until", "current":
 		return "\033[32m" + value + "\033[0m" // Green
-	case "all", "default", "debug":
+	case "all", "default", "debug", "Verbose":
 		return "\033[2m" + value + "\033[0m" // grey
-	case "info", "notice":
+	case "info", "notice", "Information":
 		return "\033[34m" + value + "\033[0m" // Blue
-	case "warning", "previous", "json":
+	case "warning", "previous", "json", "Warning":
 		return "\033[33m" + value + "\033[0m" // Yellow
-	case "err", "crit", "alert", "emerg":
+	case "err", "crit", "alert", "emerg", "Error", "Critical":
 		return "\033[31m" + value + "\033[0m" // Red
 	default:
 		return "\033[33m" + value + "\033[0m" // Yellow
@@ -7642,6 +7704,13 @@ func (app *App) clearFilterListEditor(g *gocui.Gui) {
 	app.applyFilterList()
 }
 
+// Принудительно перечитываем события Windows при ручном обновлении вывода
+func (app *App) forceWinEventReload() {
+	if app.getOS == "windows" && app.lastWindow == "services" {
+		app.updateFile = true
+	}
+}
+
 // Функция для обновления последнего выбранного вывода лога (параметр для загрузки журнала)
 func (app *App) updateLogOutput(newUpdate bool) {
 	// Выполняем обновление интерфейса через метод Update для иницилизации перерисовки интерфейса
@@ -8778,6 +8847,7 @@ func (app *App) setupKeybindings() error {
 	// Актуально в режиме выключенного автоматического обновления
 	customUpdateJournal, altMode := getHotkey(config.Hotkeys.UpdateJournal, "ctrl+r")
 	if err := app.gui.SetKeybinding("", customUpdateJournal, altMode, func(g *gocui.Gui, v *gocui.View) error {
+		app.forceWinEventReload()
 		app.updateLogOutput(false)
 		return nil
 	}); err != nil {
@@ -8839,32 +8909,17 @@ func (app *App) setupKeybindings() error {
 	// Switch priority for journald and Windows Events (Ctrl+P)
 	customPriority, altMode := getHotkey(config.Hotkeys.SwitchPriority, "ctrl+p")
 	if err := app.gui.SetKeybinding("", customPriority, altMode, func(g *gocui.Gui, v *gocui.View) error {
-		switch app.journalPriority {
-		case "debug":
-			app.journalPriority = "info"
-		case "info":
-			app.journalPriority = "notice"
-		case "notice":
-			app.journalPriority = "warning"
-		case "warning":
-			app.journalPriority = "err"
-		case "err":
-			app.journalPriority = "crit"
-		case "crit":
-			app.journalPriority = "alert"
-		case "alert":
-			app.journalPriority = "emerg"
-		case "emerg":
-			app.journalPriority = "debug"
-		}
+		app.journalPriority = app.nextJournalPriority()
+		// На Windows принудительно перечитываем события с новым фильтром
+		app.forceWinEventReload()
 		app.logStateMutex.Lock()
 		hasLogLines := len(app.currentLogLines) != 0
 		app.logStateMutex.Unlock()
 		if hasLogLines {
 			app.updateLogsView(true)
 			app.applyFilter(false)
-			app.updateLogOutput(false)
 		}
+		app.updateLogOutput(false)
 		app.updateStatus()
 		return nil
 	}); err != nil {
@@ -9236,7 +9291,7 @@ func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mQ\033[0m - update all log lists.")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mI\033[0m - enable or disable ignore case when filtering.")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mW\033[0m - enable or disable log highlighting.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mP\033[0m - change the priority for journald and Windows Events log filtering (debug, info, notice, warning, err, etc.).")
+	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mP\033[0m - change the filtering priority for journald logs or the level for Windows Events.")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mB\033[0m - change the system boot period for journald log filtering (all, current or previous).")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mD\033[0m - change the Docker log reading mode (sources: stream or json file).")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mS\033[0m - change the Docker log stream display mode (all, stdout or stderr only).")
