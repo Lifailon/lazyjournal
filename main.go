@@ -241,7 +241,7 @@ type App struct {
 
 	unitType              string // фильтрация списков системных и пользовательских юнитов по типу (#46)
 	journalField          string // фильтрация списка системных журналов по полю
-	journalPriority       string // фильтрация вывода системных и пользовательских журналов по приоритету
+	journalPriority       string // фильтрация вывода журналов journald (системных и пользовательских) и событий Windows по приоритету
 	journalBootPeriod     string // фильтрация вывода системных и пользовательских журналов по порядковому номеру загрузки системы
 	journalBootInitial    string // значение периода загрузки системы, переданное через флаг или конфигурацию
 	journalBootInitialSet bool   // признак наличия 4-го состояния периода загрузки системы
@@ -1951,7 +1951,7 @@ func runGoCui(mock bool) {
 		if err != nil {
 			log.Panicln(err)
 		}
-		v.Title = " < Windows Event Logs (0) > "
+		v.Title = " < Windows Events (0) > "
 		// Загружаем список событий Windows в горутине
 		go func() {
 			app.loadWinEvents()
@@ -2190,7 +2190,7 @@ func (app *App) layout(g *gocui.Gui) error {
 	return nil
 }
 
-// ---------------------------------------- systemd/journald/auditd/wineventlog ----------------------------------------
+// ---------------------------------------- systemd/journald/auditd ----------------------------------------
 
 // Функция для удаления ANSI-символов покраски
 func removeANSI(input string) string {
@@ -2627,7 +2627,7 @@ func (app *App) loadWinEvents() {
 	channels, err := wevtapi.ListChannels()
 	if err != nil {
 		if app.logging {
-			slog.Info("Error loading windows event logs via wevtapi", "error", err)
+			slog.Info("Error loading Windows Events via wevtapi", "error", err)
 		}
 		return
 	}
@@ -2644,7 +2644,7 @@ func (app *App) loadWinEvents() {
 		// Разбивает строку на 2 части для покраски
 		LogViewSplit := strings.SplitN(LogView, "/", 2)
 		if len(LogViewSplit) == 2 {
-			LogView = "\033[33m" + LogViewSplit[0] + "\033[0m" + " " + "\033[36m" + LogViewSplit[1] + "\033[0m"
+			LogView = "\033[36m" + LogViewSplit[0] + "\033[0m" + " " + "\033[34m" + LogViewSplit[1] + "\033[0m"
 		} else {
 			LogView = "\033[36m" + LogView + "\033[0m"
 		}
@@ -2839,7 +2839,7 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		if err == nil {
 			sourceName := selectUnits
 			if app.getOS == "windows" {
-				sourceName = "winEventLog"
+				sourceName = "Windows Events"
 			}
 			v.Subtitle = "[ " + sourceName + "/" + serviceWithoutStatus + " ]"
 		}
@@ -3020,6 +3020,8 @@ func (app *App) buildJournaldArgs(selectUnits, serviceName string) []string {
 	return args
 }
 
+// ---------------------------------------- Windows Events ----------------------------------------
+
 // Читаем и парсим события Windows через wevtapi
 func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 	app.logStateMutex.Lock()
@@ -3032,7 +3034,8 @@ func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 	if err != nil || limit <= 0 {
 		limit = 10000
 	}
-	events, err := wevtapi.ReadChannel(eventName, limit)
+	minLevel, maxLevel := winEventLevelRange(app.journalPriority)
+	events, err := wevtapi.ReadChannel(eventName, limit, minLevel, maxLevel)
 	if err != nil {
 		if app.logging {
 			slog.Info("Error reading windows event log via wevtapi", "error", err)
@@ -3071,6 +3074,22 @@ func formatWinEventTime(systemTime string) string {
 		return parsedTime.Local().Format("02.01.2006 15:04:05")
 	}
 	return systemTime
+}
+
+// Преобразует приоритет journald в диапазон уровней Windows
+func winEventLevelRange(priority string) (minLevel, maxLevel int) {
+	switch priority {
+	case "info", "notice":
+		return 0, 4
+	case "warning":
+		return 1, 3
+	case "err":
+		return 1, 2
+	case "crit", "alert", "emerg":
+		return 1, 1
+	default:
+		return 0, 0
+	}
 }
 
 // Форматируем уровень события
@@ -8817,7 +8836,7 @@ func (app *App) setupKeybindings() error {
 		return err
 	}
 
-	// Switch priority for journald (Ctrl+P)
+	// Switch priority for journald and Windows Events (Ctrl+P)
 	customPriority, altMode := getHotkey(config.Hotkeys.SwitchPriority, "ctrl+p")
 	if err := app.gui.SetKeybinding("", customPriority, altMode, func(g *gocui.Gui, v *gocui.View) error {
 		switch app.journalPriority {
@@ -9217,7 +9236,7 @@ func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mQ\033[0m - update all log lists.")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mI\033[0m - enable or disable ignore case when filtering.")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mW\033[0m - enable or disable log highlighting.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mP\033[0m - change the priority for journald log filtering (debug, info, notice, warning, err, etc.).")
+	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mP\033[0m - change the priority for journald and Windows Events log filtering (debug, info, notice, warning, err, etc.).")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mB\033[0m - change the system boot period for journald log filtering (all, current or previous).")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mD\033[0m - change the Docker log reading mode (sources: stream or json file).")
 	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mS\033[0m - change the Docker log stream display mode (all, stdout or stderr only).")
@@ -9502,7 +9521,7 @@ func (app *App) getSelectedLine(g *gocui.Gui, v *gocui.View) error {
 			if err != nil {
 				log.Panicln(err)
 			}
-			v.Title = " < Windows Event Logs (0) > "
+			v.Title = " < Windows Events (0) > "
 			v.Clear()
 			app.loadWinEvents()
 			app.loadWinFiles(app.selectPath)

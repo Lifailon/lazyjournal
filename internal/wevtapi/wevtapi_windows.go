@@ -5,6 +5,7 @@ package wevtapi
 import (
 	"encoding/xml"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -153,8 +154,25 @@ func channelRecordCount(name string) (uint64, error) {
 	return variant.Value, nil
 }
 
-// Читает последние события канала
-func ReadChannel(channel string, limit int) ([]Event, error) {
+// Собирает XPath с фильтром по уровню события
+func buildWinEventQuery(minLevel, maxLevel int) string {
+	if maxLevel <= 0 {
+		return winEventQuery
+	}
+	if minLevel > 0 && minLevel == maxLevel {
+		return "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000] and Level = " +
+			strconv.Itoa(minLevel) + "]]"
+	}
+	if minLevel > 0 {
+		return "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000] and Level >= " +
+			strconv.Itoa(minLevel) + " and Level <= " + strconv.Itoa(maxLevel) + "]]"
+	}
+	return "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000] and Level <= " +
+		strconv.Itoa(maxLevel) + "]]"
+}
+
+// Читает последние события канала с фильтром по уровню
+func ReadChannel(channel string, limit, minLevel, maxLevel int) ([]Event, error) {
 	if channel == "" || limit <= 0 {
 		return nil, nil
 	}
@@ -162,7 +180,7 @@ func ReadChannel(channel string, limit int) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	queryPtr, err := utf16Ptr(winEventQuery)
+	queryPtr, err := utf16Ptr(buildWinEventQuery(minLevel, maxLevel))
 	if err != nil {
 		return nil, err
 	}
