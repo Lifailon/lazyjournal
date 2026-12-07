@@ -10,9 +10,13 @@ import (
 	"unsafe"
 )
 
-// Процедуры wevtapi.dll
+// Указатели на функции wevtapi.dll для вызова через syscall
 var (
 	wevtapiDLL                   = syscall.NewLazyDLL("wevtapi.dll")
+	procEvtOpenChannelEnum       = wevtapiDLL.NewProc("EvtOpenChannelEnum")
+	procEvtNextChannelPath       = wevtapiDLL.NewProc("EvtNextChannelPath")
+	procEvtOpenLog               = wevtapiDLL.NewProc("EvtOpenLog")
+	procEvtGetLogInfo            = wevtapiDLL.NewProc("EvtGetLogInfo")
 	procEvtQuery                 = wevtapiDLL.NewProc("EvtQuery")
 	procEvtNext                  = wevtapiDLL.NewProc("EvtNext")
 	procEvtRender                = wevtapiDLL.NewProc("EvtRender")
@@ -21,10 +25,13 @@ var (
 	procEvtClose                 = wevtapiDLL.NewProc("EvtClose")
 )
 
-// Константы wevtapi и коды ошибок
+// Флаги запросов, свойства журналов, типы значений и коды ошибок Windows
 const (
+	evtOpenChannelPath       = 0x1
 	evtQueryChannelPath      = 0x1
 	evtQueryReverseDirection = 0x200
+	evtLogNumberOfLogRecords = 5
+	evtVarTypeUInt64         = 10
 	evtRenderEventXml        = 1
 	evtFormatMessageEvent    = 1
 	evtFormatMessageLevel    = 2
@@ -34,6 +41,7 @@ const (
 	winEventBatchSize        = 128
 )
 
+// Минимальная структура XML события для полей System и EventData
 type eventXML struct {
 	System struct {
 		Provider struct {
@@ -52,12 +60,100 @@ type eventXML struct {
 	} `xml:"EventData"`
 }
 
+// Ключ кэша названия уровня по провайдеру и номеру уровня
 type levelKey struct {
 	provider string
 	level    int
 }
 
-// Читает последние события канала через нативный wevtapi
+// Значение EVT_VARIANT для свойств журнала и каналов
+type evtVariant struct {
+	Value uint64
+	Count uint32
+	Type  uint32
+}
+
+// Перечисляет каналы и количество записей
+func ListChannels() ([]Channel, error) {
+	enumHandle, _, enumErr := procEvtOpenChannelEnum.Call(0, 0)
+	if enumHandle == 0 {
+		return nil, enumErr
+	}
+	defer closeHandle(enumHandle)
+
+	buffer := make([]uint16, 256)
+	channels := make([]Channel, 0, 256)
+	for {
+		var used uint32
+		// Получаем следующее имя канала
+		ok, _, callErr := procEvtNextChannelPath.Call(
+			enumHandle,
+			uintptr(len(buffer)),
+			uintptr(unsafe.Pointer(&buffer[0])),
+			uintptr(unsafe.Pointer(&used)),
+		)
+		if ok == 0 {
+			if callErr == errorNoMoreItems {
+				break
+			}
+			if callErr == errorInsufficientBuffer && used > uint32(len(buffer)) {
+				buffer = make([]uint16, used)
+				continue
+			}
+			return nil, callErr
+		}
+		name := syscall.UTF16ToString(buffer[:used])
+		if name == "" {
+			continue
+		}
+		if count, err := channelRecordCount(name); err == nil {
+			channels = append(channels, Channel{Name: name, RecordCount: count})
+		}
+	}
+	slices.SortFunc(channels, func(a, b Channel) int {
+		if a.RecordCount > b.RecordCount {
+			return -1
+		}
+		if a.RecordCount < b.RecordCount {
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return channels, nil
+}
+
+// Возвращает количество записей канала
+func channelRecordCount(name string) (uint64, error) {
+	namePtr, err := utf16Ptr(name)
+	if err != nil {
+		return 0, err
+	}
+	logHandle, _, logErr := procEvtOpenLog.Call(0, namePtr, evtOpenChannelPath)
+	if logHandle == 0 {
+		return 0, logErr
+	}
+	defer closeHandle(logHandle)
+
+	var variant evtVariant
+	var used uint32
+	// Запрашиваем количество записей
+	ok, _, callErr := procEvtGetLogInfo.Call(
+		logHandle,
+		evtLogNumberOfLogRecords,
+		unsafe.Sizeof(variant),
+		uintptr(unsafe.Pointer(&variant)),
+		uintptr(unsafe.Pointer(&used)),
+	)
+	if ok == 0 {
+		return 0, callErr
+	}
+	if variant.Type != evtVarTypeUInt64 {
+		return 0, syscall.EINVAL
+	}
+	return variant.Value, nil
+}
+
+// Читает последние события канала
 func ReadChannel(channel string, limit int) ([]Event, error) {
 	if channel == "" || limit <= 0 {
 		return nil, nil
@@ -206,7 +302,7 @@ func formatMessage(publisher, eventHandle uintptr, flag uint32) string {
 	buffer := make([]uint16, 4096)
 	for {
 		var used uint32
-		// Рендерим текст на системном языке
+		// Рендерим текст на системном языке (в зависимости от настройке locale)
 		ok, _, callErr := procEvtFormatMessage.Call(
 			publisher,
 			eventHandle,

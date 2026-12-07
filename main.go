@@ -2620,35 +2620,31 @@ func (app *App) loadServices(journalName string) {
 	}
 }
 
-// Функция для загрузки списка всех журналов событий Windows через PowerShell или wevtutil el
+// Функция для загрузки списка всех журналов событий Windows через wevtapi
 func (app *App) loadWinEvents() {
 	app.debugStartTime = time.Now()
 	app.journals = nil
-	// Получаем список, игнорируем ошибки, фильтруем пустые журналы, забираем нужные параметры, сортируем и выводим в формате JSON
-	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		"Get-WinEvent -ListLog * -ErrorAction Ignore | "+
-			"Where-Object RecordCount | "+
-			"Select-Object LogName,RecordCount | "+
-			"Sort-Object -Descending RecordCount | "+
-			"ConvertTo-Json -Compress")
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the windows event logs")
+	channels, err := wevtapi.ListChannels()
+	if err != nil {
+		if app.logging {
+			slog.Info("Error loading windows event logs via wevtapi", "error", err)
+		}
+		return
 	}
-	eventsJson, _ := cmd.Output()
-	var events []map[string]any
-	_ = json.Unmarshal(eventsJson, &events)
-	for _, event := range events {
-		// Извлечение названия журнала и количество записей
-		LogName, _ := event["LogName"].(string)
-		RecordCount, _ := event["RecordCount"].(float64)
-		RecordCountInt := int(RecordCount)
-		RecordCountString := strconv.Itoa(RecordCountInt)
-		// Удаляем приставку
-		LogView := strings.ReplaceAll(LogName, "Microsoft-Windows-", "")
+	// Заполняем список журналов
+	for _, channel := range channels {
+		// Фильтруем пустые журналы
+		if channel.RecordCount == 0 {
+			continue
+		}
+		LogName := channel.Name
+		RecordCountString := strconv.FormatUint(channel.RecordCount, 10)
+		// Удаляем префикс
+		LogView := strings.TrimPrefix(LogName, "Microsoft-Windows-")
 		// Разбивает строку на 2 части для покраски
 		LogViewSplit := strings.SplitN(LogView, "/", 2)
 		if len(LogViewSplit) == 2 {
-			LogView = "\033[33m" + LogViewSplit[0] + "\033[0m" + ": " + "\033[36m" + LogViewSplit[1] + "\033[0m"
+			LogView = "\033[33m" + LogViewSplit[0] + "\033[0m" + " " + "\033[36m" + LogViewSplit[1] + "\033[0m"
 		} else {
 			LogView = "\033[36m" + LogView + "\033[0m"
 		}
@@ -2832,7 +2828,7 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 	} else {
 		selectUnits = app.lastSelectUnits
 	}
-	// Обновляем статус с названием источника журнала (название юнита)
+	// Обновляем статус в окне лога с префиксом названия списка (источника) и загружаемого журнала
 	if !app.testMode {
 		v, err := app.gui.View("logs")
 		serviceWithoutStatus := serviceName
@@ -2841,7 +2837,11 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 			serviceWithoutStatus = serviceNameSplit[1]
 		}
 		if err == nil {
-			v.Subtitle = "[ " + selectUnits + "/" + serviceWithoutStatus + " ]"
+			sourceName := selectUnits
+			if app.getOS == "windows" {
+				sourceName = "winEventLog"
+			}
+			v.Subtitle = "[ " + sourceName + "/" + serviceWithoutStatus + " ]"
 		}
 	}
 	switch {
