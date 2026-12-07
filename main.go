@@ -392,7 +392,7 @@ var (
 	namespaceDescription         = "Use the specified Kubernetes namespace (default: all)"
 	unitTypeDescription          = "Filter the list of user and system units by type, e.g. \"service,timer,scope,socket,mount\" (default: service)"
 	journalFieldDescription      = "Filter the list of system journals by field, e.g. _UID/_PID/_COMM/_EXE/_CMDLINE (default: SYSLOG_IDENTIFIER)"
-	journalPriorityDescription   = "Filter the journald logs by priority (available values: debug, info, notice, warning, err, crit, alert, emerg)"
+	journalPriorityDescription   = "Filter the journald logs by priority and Windows Events by level."
 	journalBootDescription       = "Filter the journald logs by system boot period, e.g. 0 current or -1 previous (default: all)"
 	pathDescription              = "Custom the file system path for searching logs (the current user's home directory is used by default)"
 	colorDisableDescription      = "Disable log highlighting (ANSI coloring)"
@@ -1650,23 +1650,21 @@ func runGoCui(mock bool) {
 	}
 
 	// -J/--journal-priority
-	if config.Settings.JournalPriority != "" && *journalPriorityFlag == "debug" {
-		*journalPriorityFlag = config.Settings.JournalPriority
-	}
-
-	// Проверяем значение флага -J/--journal-priority на валидность и возвращяем список доступных приоритетов
-	switch *journalPriorityFlag {
-	case "debug", "info", "notice", "warning", "err", "crit", "alert", "emerg":
-		app.journalPriority = *journalPriorityFlag
-	default:
-		if *journalPriorityFlag != config.Settings.JournalPriority {
-			fmt.Println("Priority " + *journalPriorityFlag + " not found")
-			fmt.Println("Available priorities: debug, info, notice, warning, err, crit, alert and emerg")
-			os.Exit(1)
-		} else {
-			app.journalPriority = "debug"
+	// Приоритет у переданного флага, по умолчанию берем значение из конфигурации
+	priorityFlagPassed := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "journal-priority" || f.Name == "J" {
+			priorityFlagPassed = true
 		}
+	})
+	priority, priorityErr := resolveJournalPriority(priorityFlagPassed, *journalPriorityFlag, config.Settings.JournalPriority)
+	if priorityErr != nil {
+		fmt.Println(priorityErr)
+		fmt.Println("Available journald priorities: debug, info, notice, warn, err, crit, alert, emerg")
+		fmt.Println("Windows aliases: Verbose, Information, Warning, Error, Critical")
+		os.Exit(1)
 	}
+	app.journalPriority = priority
 
 	// -b/--journal-boot
 	// Приоритет у переданного флага, или берем значение из конфигурации
@@ -1951,7 +1949,7 @@ func runGoCui(mock bool) {
 		if err != nil {
 			log.Panicln(err)
 		}
-		v.Title = " < Windows Events (0) > "
+		v.Title = " Windows Events (0) "
 		// Загружаем список событий Windows в горутине
 		go func() {
 			app.loadWinEvents()
@@ -3110,10 +3108,12 @@ func winEventLevelName(level int) string {
 	}
 }
 
-// Возвращает отображаемое имя приоритета для текущей ОС в статус баре
-// 8 уровней для journald и 5 для Windows
+// Возвращает отображаемое имя приоритета для статус бара с учетом ОС (8 уровней для journald и 5 для Windows Events)
 func (app *App) priorityLabel() string {
 	if app.getOS != "windows" {
+		if app.journalPriority == "warning" {
+			return "warn"
+		}
 		return app.journalPriority
 	}
 	switch app.journalPriority {
@@ -5686,7 +5686,7 @@ func statusString(value string) string {
 		return "\033[2m" + value + "\033[0m" // grey
 	case "info", "notice", "Information":
 		return "\033[34m" + value + "\033[0m" // Blue
-	case "warning", "previous", "json", "Warning":
+	case "warning", "warn", "previous", "json", "Warning":
 		return "\033[33m" + value + "\033[0m" // Yellow
 	case "err", "crit", "alert", "emerg", "Error", "Critical":
 		return "\033[31m" + value + "\033[0m" // Red
@@ -5719,7 +5719,44 @@ func (app *App) setStatusBootFilter() {
 	}
 }
 
-// Определяет период загрузки системы: приоритет у явно переданного флага, иначе значение из конфигурации
+// Приводит приоритет к каноническому значению syslog для фильтраци логов journald (включая алиасы Windows)
+func normalizeJournalPriority(value string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "debug", "verbose":
+		return "debug", true
+	case "info", "information":
+		return "info", true
+	case "notice":
+		return "notice", true
+	case "warning", "warn":
+		return "warning", true
+	case "err", "error":
+		return "err", true
+	case "crit", "critical":
+		return "crit", true
+	case "alert":
+		return "alert", true
+	case "emerg":
+		return "emerg", true
+	default:
+		return "", false
+	}
+}
+
+// Определяет приоритет журнала (приоритет у переданного флага, по умолчанию значение из конфигурации)
+func resolveJournalPriority(flagPassed bool, flagValue, configValue string) (string, error) {
+	value := flagValue
+	if !flagPassed && configValue != "" {
+		value = configValue
+	}
+	priority, ok := normalizeJournalPriority(value)
+	if !ok {
+		return "", fmt.Errorf("priority %q not found", value)
+	}
+	return priority, nil
+}
+
+// Определяет период загрузки системы (приоритет у переданного флага, по умолчанию значение из конфигурации)
 func resolveJournalBoot(flagPassed bool, flagValue, configValue string) string {
 	if flagPassed {
 		return flagValue
@@ -9576,7 +9613,7 @@ func (app *App) getSelectedLine(g *gocui.Gui, v *gocui.View) error {
 			if err != nil {
 				log.Panicln(err)
 			}
-			v.Title = " < Windows Events (0) > "
+			v.Title = " Windows Events (0) "
 			v.Clear()
 			app.loadWinEvents()
 			app.loadWinFiles(app.selectPath)

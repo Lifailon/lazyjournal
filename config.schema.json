@@ -465,13 +465,19 @@
                         "info",
                         "notice",
                         "warning",
+                        "warn",
                         "err",
                         "crit",
                         "alert",
-                        "emerg"
+                        "emerg",
+                        "Verbose",
+                        "Information",
+                        "Warning",
+                        "Error",
+                        "Critical"
                     ],
                     "default": "debug",
-                    "description": "Minimum priority for journald log filtering."
+                    "description": "Minimum priority for journald logs and Windows Events level filtering. Windows aliases: Verbose, Information, Warning, Error, Critical."
                 },
                 "journalBootPeriod": {
                     "type": "string",
