@@ -3020,6 +3020,15 @@ func (app *App) buildJournaldArgs(selectUnits, serviceName string) []string {
 
 // ---------------------------------------- Windows Events ----------------------------------------
 
+// Переводим дату Since в UTC для фильтрации Windows Events с помощью XPath
+func (app *App) winEventDateFilter(date string) string {
+	parsed, err := time.Parse(time.RFC3339, date+"T00:00:00"+app.timezoneFilter)
+	if err != nil {
+		return ""
+	}
+	return parsed.UTC().Format("2006-01-02T15:04:05.0000000Z")
+}
+
 // Читаем и парсим события Windows через wevtapi (#104)
 func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 	app.logStateMutex.Lock()
@@ -3033,7 +3042,11 @@ func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 		limit = 10000
 	}
 	minLevel, maxLevel := winEventLevelRange(app.journalPriority)
-	events, err := wevtapi.ReadChannel(eventName, limit, minLevel, maxLevel)
+	since := ""
+	if app.sinceDateFilterMode {
+		since = app.winEventDateFilter(app.sinceFilterText)
+	}
+	events, err := wevtapi.ReadChannel(eventName, limit, minLevel, maxLevel, since)
 	if err != nil {
 		if app.logging {
 			slog.Info("Error reading windows event log via wevtapi", "error", err)
@@ -8713,6 +8726,7 @@ func (app *App) setupKeybindings() error {
 	}
 	// Enter для загрузки журнала из фильтра по дате
 	if err := app.gui.SetKeybinding("sinceFilter", customEnter, altModeEnter, func(g *gocui.Gui, v *gocui.View) error {
+		app.forceWinEventReload()
 		app.updateLogOutput(true)
 		return nil
 	}); err != nil {

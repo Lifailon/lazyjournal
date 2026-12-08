@@ -38,7 +38,6 @@ const (
 	evtFormatMessageLevel    = 2
 	errorInsufficientBuffer  = syscall.Errno(122)
 	errorNoMoreItems         = syscall.Errno(259)
-	winEventQuery            = "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000]]]"
 	winEventBatchSize        = 128
 )
 
@@ -154,25 +153,36 @@ func channelRecordCount(name string) (uint64, error) {
 	return variant.Value, nil
 }
 
-// Собирает XPath с фильтром по уровню события
-func buildWinEventQuery(minLevel, maxLevel int) string {
-	if maxLevel <= 0 {
-		return winEventQuery
+// Собирает XPath с фильтром по уровню и дате события
+func buildWinEventQuery(minLevel, maxLevel int, since string) string {
+	var timeFilter string
+	if since != "" {
+		timeFilter = "TimeCreated[@SystemTime >= '" + since + "']"
 	}
-	if minLevel > 0 && minLevel == maxLevel {
-		return "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000] and Level = " +
-			strconv.Itoa(minLevel) + "]]"
+	var levelFilter string
+	if maxLevel > 0 {
+		if minLevel > 0 && minLevel == maxLevel {
+			levelFilter = "Level = " + strconv.Itoa(minLevel)
+		} else if minLevel > 0 {
+			levelFilter = "Level >= " + strconv.Itoa(minLevel) + " and Level <= " + strconv.Itoa(maxLevel)
+		} else {
+			levelFilter = "Level <= " + strconv.Itoa(maxLevel)
+		}
 	}
-	if minLevel > 0 {
-		return "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000] and Level >= " +
-			strconv.Itoa(minLevel) + " and Level <= " + strconv.Itoa(maxLevel) + "]]"
+	if timeFilter == "" && levelFilter == "" {
+		return "*"
 	}
-	return "*[System[TimeCreated[timediff(@SystemTime) <= 2592000000] and Level <= " +
-		strconv.Itoa(maxLevel) + "]]"
+	if timeFilter == "" {
+		return "*[System[" + levelFilter + "]]"
+	}
+	if levelFilter == "" {
+		return "*[System[" + timeFilter + "]]"
+	}
+	return "*[System[" + timeFilter + " and " + levelFilter + "]]"
 }
 
-// Читает последние события канала с фильтром по уровню
-func ReadChannel(channel string, limit, minLevel, maxLevel int) ([]Event, error) {
+// Читает последние события канала с фильтром по уровню и дате
+func ReadChannel(channel string, limit, minLevel, maxLevel int, since string) ([]Event, error) {
 	if channel == "" || limit <= 0 {
 		return nil, nil
 	}
@@ -180,7 +190,7 @@ func ReadChannel(channel string, limit, minLevel, maxLevel int) ([]Event, error)
 	if err != nil {
 		return nil, err
 	}
-	queryPtr, err := utf16Ptr(buildWinEventQuery(minLevel, maxLevel))
+	queryPtr, err := utf16Ptr(buildWinEventQuery(minLevel, maxLevel, since))
 	if err != nil {
 		return nil, err
 	}
