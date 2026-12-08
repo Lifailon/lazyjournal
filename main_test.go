@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Lifailon/lazyjournal/internal/wevtapi"
 	"github.com/awesome-gocui/gocui"
 )
 
@@ -2366,13 +2367,18 @@ func TestStatusString(t *testing.T) {
 		{"all", "\033[2mall\033[0m"},
 		{"default", "\033[2mdefault\033[0m"},
 		{"debug", "\033[2mdebug\033[0m"},
-		{"warning", "\033[33mwarning\033[0m"},
+		{"warn", "\033[33mwarn\033[0m"},
 		{"info", "\033[34minfo\033[0m"},
 		{"notice", "\033[34mnotice\033[0m"},
 		{"err", "\033[31merr\033[0m"},
 		{"crit", "\033[31mcrit\033[0m"},
 		{"alert", "\033[31malert\033[0m"},
 		{"emerg", "\033[31memerg\033[0m"},
+		{"Verbose", "\033[2mVerbose\033[0m"},
+		{"Information", "\033[34mInformation\033[0m"},
+		{"Warning", "\033[33mWarning\033[0m"},
+		{"Error", "\033[31mError\033[0m"},
+		{"Critical", "\033[31mCritical\033[0m"},
 		{"since", "\033[32msince\033[0m"},
 		{"until", "\033[32muntil\033[0m"},
 		{"since & until", "\033[32msince & until\033[0m"},
@@ -2392,18 +2398,23 @@ func TestStatusString(t *testing.T) {
 func TestSetStatusDateFilter(t *testing.T) {
 	tests := []struct {
 		name  string
+		getOS string
 		since bool
 		until bool
 		want  string
 	}{
-		{"since", true, false, "since"},
-		{"until", false, true, "until"},
-		{"since & until", true, true, "since & until"},
-		{"disabled", false, false, "false"},
+		{"linux since", "linux", true, false, "since"},
+		{"linux until", "linux", false, true, "until"},
+		{"linux since & until", "linux", true, true, "since & until"},
+		{"linux disabled", "linux", false, false, "false"},
+		{"windows since", "windows", true, false, "since"},
+		{"windows until ignored", "windows", false, true, "false"},
+		{"windows since & until", "windows", true, true, "since"},
+		{"windows disabled", "windows", false, false, "false"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			app := &App{sinceDateFilterMode: tt.since, untilDateFilterMode: tt.until}
+			app := &App{getOS: tt.getOS, sinceDateFilterMode: tt.since, untilDateFilterMode: tt.until}
 			app.setStatusDateFilter()
 			if app.filterByDateStatus != tt.want {
 				t.Fatalf("filterByDateStatus = %q, want %q", app.filterByDateStatus, tt.want)
@@ -2530,6 +2541,13 @@ func TestBuildJournaldArgs(t *testing.T) {
 	}
 	if !slices.Contains(args, "--until") || !slices.Contains(args, "2026-01-02") {
 		t.Fatalf("args missing --until filter: %v", args)
+	}
+
+	// Для journalctl передаем warning, вместо warn
+	app.journalPriority = "warning"
+	args = app.buildJournaldArgs("systemUnits", "sshd.service")
+	if !slices.Contains(args, "--priority=warning") {
+		t.Fatalf("args missing --priority=warning: %v", args)
 	}
 }
 
@@ -4230,6 +4248,7 @@ func TestHomeDir(t *testing.T) {
 
 // ---------------------------------------- Сonfig ----------------------------------------
 
+// Проверка парсинга конфигурации и ошибок YAML
 func TestParseConfig(t *testing.T) {
 	c := &Config{}
 	path, err := c.parseConfig([]byte("settings:\n  loggingType: \"json\"\n"), "test.yml")
@@ -4248,6 +4267,7 @@ func TestParseConfig(t *testing.T) {
 	}
 }
 
+// Проверка цветовых стилей выбранного заголовка
 func TestSelectedTitleColorConfig(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -4373,6 +4393,7 @@ func TestSelectedTitleColorConfig(t *testing.T) {
 	}
 }
 
+// Проверка применения цвета заголовка и фокуса
 func TestSelectedTitleColorApplyAndFocus(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -4429,6 +4450,7 @@ func TestSelectedTitleColorApplyAndFocus(t *testing.T) {
 	}
 }
 
+// Проверка поиска и загрузки файла конфигурации
 func TestGetConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -4459,6 +4481,7 @@ func TestGetConfig(t *testing.T) {
 
 // ---------------------------------------- Logging ----------------------------------------
 
+// Проверка логирования в text, json и при ошибке
 func TestSetupLogging(t *testing.T) {
 	old := slog.Default()
 	defer slog.SetDefault(old)
@@ -4502,4 +4525,275 @@ func TestSetupLogging(t *testing.T) {
 			t.Fatal("setupLogging error must leave loggingFile nil")
 		}
 	})
+}
+
+// ---------------------------------------- Windows Events ----------------------------------------
+
+// Проверка форматирования нативного события Windows
+func TestFormatWinEventNative(t *testing.T) {
+	event := wevtapi.Event{
+		SystemTime: "2026-12-05T00:16:10Z",
+		Level:      4,
+		LevelName:  "Сведения",
+		EventID:    65,
+		Message:    "MMDevAPI: изменено состояние аудиоустройства",
+	}
+	line := formatWinEventNative(event)
+	if !strings.Contains(line, "Сведения (65): MMDevAPI: изменено состояние аудиоустройства") {
+		t.Fatalf("unexpected line: %q", line)
+	}
+	event.Message = ""
+	event.Data = []string{"AMD High Definition Audio Device", "{guid}"}
+	line = formatWinEventNative(event)
+	if !strings.Contains(line, "AMD High Definition Audio Device | {guid}") {
+		t.Fatalf("unexpected fallback line: %q", line)
+	}
+	event.Message = "line1\r\nline2\rline3"
+	event.Data = nil
+	line = formatWinEventNative(event)
+	if strings.Contains(line, "\r") {
+		t.Fatalf("unexpected carriage return: %q", line)
+	}
+	if !strings.Contains(line, "line1\nline2\nline3") {
+		t.Fatalf("unexpected normalized line: %q", line)
+	}
+}
+
+// Проверка преобразования даты фильтра Windows в UTC
+func TestWinEventDateFilter(t *testing.T) {
+	app := &App{timezoneFilter: "+03:00"}
+	if got := app.winEventDateFilter("2026-12-08"); got != "2026-12-07T21:00:00.0000000Z" {
+		t.Fatalf("winEventDateFilter() = %q", got)
+	}
+}
+
+// Проверка чтения событий канала через wevtapi
+func TestWevtapiReadChannel(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Skip Windows test")
+	}
+	events, err := wevtapi.ReadChannel("System", 5, 0, 0, "")
+	if err != nil {
+		t.Skipf("wevtapi is unavailable: %v", err)
+	}
+	if len(events) == 0 {
+		t.Fatal("event list is null")
+	}
+	for _, event := range events {
+		if event.EventID == 0 || event.SystemTime == "" {
+			t.Fatalf("unexpected event: %+v", event)
+		}
+	}
+}
+
+// Проверка диапазона уровней Windows по приоритету
+func TestWinEventLevelRange(t *testing.T) {
+	tests := []struct {
+		priority string
+		minLevel int
+		maxLevel int
+	}{
+		{"", 0, 0},
+		{"debug", 0, 0},
+		{"all", 0, 0},
+		{"info", 0, 4},
+		{"notice", 0, 4},
+		{"warning", 1, 3},
+		{"err", 1, 2},
+		{"crit", 1, 1},
+		{"alert", 1, 1},
+		{"emerg", 1, 1},
+	}
+	for _, tt := range tests {
+		minLevel, maxLevel := winEventLevelRange(tt.priority)
+		if minLevel != tt.minLevel || maxLevel != tt.maxLevel {
+			t.Fatalf("priority %q: got %d-%d, want %d-%d", tt.priority, minLevel, maxLevel, tt.minLevel, tt.maxLevel)
+		}
+	}
+}
+
+// Проверка нормализации приоритета журнала
+func TestNormalizeJournalPriority(t *testing.T) {
+	tests := []struct {
+		value string
+		want  string
+		ok    bool
+	}{
+		{"debug", "debug", true},
+		{"Verbose", "debug", true},
+		{" verbose ", "debug", true},
+		{"info", "info", true},
+		{"Information", "info", true},
+		{"notice", "notice", true},
+		{"Warning", "warning", true},
+		{"warn", "warning", true},
+		{"WARN", "warning", true},
+		{"err", "err", true},
+		{"Error", "err", true},
+		{"crit", "crit", true},
+		{"Critical", "crit", true},
+		{"alert", "alert", true},
+		{"emerg", "emerg", true},
+		{"unknown", "", false},
+		{"", "", false},
+	}
+	for _, tt := range tests {
+		got, ok := normalizeJournalPriority(tt.value)
+		if got != tt.want || ok != tt.ok {
+			t.Fatalf("normalizeJournalPriority(%q) = %q, %v; want %q, %v", tt.value, got, ok, tt.want, tt.ok)
+		}
+	}
+}
+
+// Проверка выбора приоритета из флага и конфигурации
+func TestResolveJournalPriority(t *testing.T) {
+	tests := []struct {
+		name       string
+		flagPassed bool
+		flagValue  string
+		config     string
+		want       string
+		wantErr    bool
+	}{
+		{"default", false, "debug", "", "debug", false},
+		{"config syslog", false, "debug", "warning", "warning", false},
+		{"config warn alias", false, "debug", "warn", "warning", false},
+		{"flag warn alias", true, "warn", "", "warning", false},
+		{"config windows alias", false, "debug", "Information", "info", false},
+		{"config verbose", false, "debug", "Verbose", "debug", false},
+		{"flag overrides config", true, "Critical", "warning", "crit", false},
+		{"explicit debug overrides config", true, "debug", "warning", "debug", false},
+		{"flag syslog", true, "err", "", "err", false},
+		{"flag overrides invalid config", true, "warning", "invalid", "warning", false},
+		{"invalid flag", true, "invalid", "warning", "", true},
+		{"invalid config fallback", false, "debug", "invalid", "debug", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := resolveJournalPriority(tt.flagPassed, tt.flagValue, tt.config)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("resolveJournalPriority(%v, %q, %q) error = %v, wantErr %v", tt.flagPassed, tt.flagValue, tt.config, err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Fatalf("resolveJournalPriority(%v, %q, %q) = %q, want %q", tt.flagPassed, tt.flagValue, tt.config, got, tt.want)
+			}
+		})
+	}
+}
+
+// Проверка цикла переключения приоритета журнала
+func TestNextJournalPriority(t *testing.T) {
+	tests := []struct {
+		name    string
+		getOS   string
+		current string
+		want    string
+	}{
+		{"linux debug", "linux", "debug", "info"},
+		{"linux info", "linux", "info", "notice"},
+		{"linux notice", "linux", "notice", "warning"},
+		{"linux warning", "linux", "warning", "err"},
+		{"linux err", "linux", "err", "crit"},
+		{"linux crit", "linux", "crit", "alert"},
+		{"linux alert", "linux", "alert", "emerg"},
+		{"linux emerg", "linux", "emerg", "debug"},
+		{"windows debug", "windows", "debug", "info"},
+		{"windows info", "windows", "info", "warning"},
+		{"windows notice", "windows", "notice", "warning"},
+		{"windows warning", "windows", "warning", "err"},
+		{"windows err", "windows", "err", "crit"},
+		{"windows crit", "windows", "crit", "debug"},
+		{"windows alert", "windows", "alert", "debug"},
+		{"windows emerg", "windows", "emerg", "debug"},
+		{"windows unknown", "windows", "custom", "debug"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := &App{getOS: tt.getOS, journalPriority: tt.current}
+			if got := app.nextJournalPriority(); got != tt.want {
+				t.Fatalf("nextJournalPriority(%q, %q) = %q, want %q", tt.getOS, tt.current, got, tt.want)
+			}
+		})
+	}
+}
+
+// Проверка подписи приоритета для Windows и Linux
+func TestPriorityLabel(t *testing.T) {
+	tests := []struct {
+		name     string
+		getOS    string
+		priority string
+		want     string
+	}{
+		{"windows verbose", "windows", "debug", "Verbose"},
+		{"windows information", "windows", "info", "Information"},
+		{"windows notice", "windows", "notice", "Information"},
+		{"windows warning", "windows", "warning", "Warning"},
+		{"windows error", "windows", "err", "Error"},
+		{"windows critical", "windows", "crit", "Critical"},
+		{"windows alert", "windows", "alert", "Critical"},
+		{"windows emergency", "windows", "emerg", "Critical"},
+		{"windows unknown", "windows", "custom", "custom"},
+		{"linux debug", "linux", "debug", "debug"},
+		{"linux warning", "linux", "warning", "warn"},
+		{"linux err", "linux", "err", "err"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := &App{getOS: tt.getOS, journalPriority: tt.priority}
+			if got := app.priorityLabel(); got != tt.want {
+				t.Fatalf("priorityLabel(%q, %q) = %q, want %q", tt.getOS, tt.priority, got, tt.want)
+			}
+		})
+	}
+}
+
+// Проверка фильтрации событий Windows по уровню
+func TestWevtapiReadChannelPriority(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Skip Windows test")
+	}
+	events, err := wevtapi.ReadChannel("System", 20, 1, 2, "")
+	if err != nil {
+		t.Skipf("wevtapi is unavailable: %v", err)
+	}
+	if len(events) == 0 {
+		t.Skip("no matching events")
+	}
+	for _, event := range events {
+		if event.Level < 1 || event.Level > 2 {
+			t.Fatalf("unexpected event level: %+v", event)
+		}
+	}
+}
+
+// Проверка списка каналов и сортировки по количеству записей
+func TestWevtapiListChannels(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Skip Windows test")
+	}
+	startTime := time.Now()
+	channels, err := wevtapi.ListChannels()
+	if err != nil {
+		t.Skipf("wevtapi is unavailable: %v", err)
+	}
+	t.Logf("ListChannels: %s, channels: %d", time.Since(startTime), len(channels))
+	if len(channels) == 0 {
+		t.Fatal("channel list is null")
+	}
+	hasRecords := false
+	for i, channel := range channels {
+		if channel.RecordCount > 0 {
+			hasRecords = true
+		}
+		if channel.Name == "System" || channel.Name == "Security" {
+			t.Logf("%s: %d", channel.Name, channel.RecordCount)
+		}
+		if i > 0 && channels[i-1].RecordCount < channel.RecordCount {
+			t.Fatalf("channels are not sorted: %+v before %+v", channels[i-1], channel)
+		}
+	}
+	if !hasRecords {
+		t.Fatal("no channels with records")
+	}
 }
