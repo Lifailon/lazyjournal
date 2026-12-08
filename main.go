@@ -5709,6 +5709,14 @@ func statusString(value string) string {
 }
 
 func (app *App) setStatusDateFilter() {
+	if app.getOS == "windows" {
+		if app.sinceDateFilterMode {
+			app.filterByDateStatus = "since"
+		} else {
+			app.filterByDateStatus = "false"
+		}
+		return
+	}
 	switch {
 	case app.sinceDateFilterMode && !app.untilDateFilterMode:
 		app.filterByDateStatus = "since"
@@ -5764,6 +5772,9 @@ func resolveJournalPriority(flagPassed bool, flagValue, configValue string) (str
 	}
 	priority, ok := normalizeJournalPriority(value)
 	if !ok {
+		if !flagPassed {
+			return "debug", nil
+		}
 		return "", fmt.Errorf("priority %q not found", value)
 	}
 	return priority, nil
@@ -5802,6 +5813,8 @@ func (app *App) updateStatusFilterByDate() {
 	app.setStatusDateFilter()
 	app.updateStatus()
 	app.updateLogsView(false)
+	app.forceWinEventReload()
+	app.updateLogOutput(true)
 }
 
 // Функция для фильтрации всех списоков журналов

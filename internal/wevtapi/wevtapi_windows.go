@@ -4,6 +4,7 @@ package wevtapi
 
 import (
 	"encoding/xml"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,7 +129,8 @@ func channelRecordCount(name string) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	logHandle, _, logErr := procEvtOpenLog.Call(0, namePtr, evtOpenChannelPath)
+	logHandle, _, logErr := procEvtOpenLog.Call(0, uintptr(unsafe.Pointer(namePtr)), evtOpenChannelPath)
+	runtime.KeepAlive(namePtr)
 	if logHandle == 0 {
 		return 0, logErr
 	}
@@ -195,7 +197,14 @@ func ReadChannel(channel string, limit, minLevel, maxLevel int, since string) ([
 		return nil, err
 	}
 	// Открываем набор событий канала по XPath
-	queryHandle, _, queryErr := procEvtQuery.Call(0, channelPtr, queryPtr, evtQueryChannelPath|evtQueryReverseDirection)
+	queryHandle, _, queryErr := procEvtQuery.Call(
+		0,
+		uintptr(unsafe.Pointer(channelPtr)),
+		uintptr(unsafe.Pointer(queryPtr)),
+		evtQueryChannelPath|evtQueryReverseDirection,
+	)
+	runtime.KeepAlive(channelPtr)
+	runtime.KeepAlive(queryPtr)
 	if queryHandle == 0 {
 		return nil, queryErr
 	}
@@ -363,17 +372,14 @@ func openPublisher(provider string) uintptr {
 		return 0
 	}
 	// Загружаем metadata по имени провайдера
-	handle, _, _ := procEvtOpenPublisherMetadata.Call(0, providerPtr, 0, 0, 0)
+	handle, _, _ := procEvtOpenPublisherMetadata.Call(0, uintptr(unsafe.Pointer(providerPtr)), 0, 0, 0)
+	runtime.KeepAlive(providerPtr)
 	return handle
 }
 
 // Преобразует строку в UTF-16 указатель
-func utf16Ptr(value string) (uintptr, error) {
-	ptr, err := syscall.UTF16PtrFromString(value)
-	if err != nil {
-		return 0, err
-	}
-	return uintptr(unsafe.Pointer(ptr)), nil
+func utf16Ptr(value string) (*uint16, error) {
+	return syscall.UTF16PtrFromString(value)
 }
 
 // Закрывает handle wevtapi
