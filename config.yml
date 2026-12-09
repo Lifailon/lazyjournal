@@ -1,6 +1,5 @@
 # The configuration is validated using a JSON schema.
 # All parameters include descriptions, as well as a drop-down list of available values.
-# yaml-language-server: $schema=./config.schema.json
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Lifailon/lazyjournal/refs/heads/main/config.schema.json
 
 # Default flag values
@@ -87,9 +86,9 @@ hotkeys:
   copyToClipboard: shift+c
   exit: ctrl+c
 
-# List of ssh hosts with flags for connection from the interface
+# List of ssh hosts with optional flags for connection from the interface
 # ssh:
 #   hosts:
 #     - lifailon@192.168.3.101
 #     - lifailon@192.168.3.105 -p 2121 -o Compression=yes
-#     - lifailon@192.168.3.106 -o StrictHostKeyChecking=no -o ConnectTimeout=5
+#     - lifailon@192.168.3.106 sudo

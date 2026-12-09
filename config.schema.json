@@ -806,7 +806,7 @@
                 "hosts": {
                     "type": "array",
                     "default": [],
-                    "description": "SSH hosts with optional ssh flags.",
+                    "description": "List of ssh hosts with optional flags for connection from the interface.",
                     "items": {
                         "type": "string",
                         "minLength": 1
