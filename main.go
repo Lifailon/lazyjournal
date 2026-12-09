@@ -9302,6 +9302,22 @@ func (app *App) setupKeybindings() error {
 	return nil
 }
 
+// ---------------------------------------- Help ----------------------------------------
+
+// Красит сочетание клавиш целиком зеленым цветом
+func hotkeyColor(value string) string {
+	return "\033[32m" + value + "\033[0m"
+}
+
+// Возвращает значение хоткея из конфигурации с фолбэком на значение по умолчанию
+func hotkeyValue(configKey, defaultKey string) string {
+	key := strings.TrimSpace(configKey)
+	if key == "" {
+		return defaultKey
+	}
+	return key
+}
+
 // Интерфейс справки (F1)
 func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	// Получаем размеры терминала
@@ -9332,37 +9348,93 @@ func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	_, _ = fmt.Fprintln(helpView, "                  \033[32m					 __/ |                                             ")
 	_, _ = fmt.Fprintln(helpView, "                  \033[32m                    |___/\033[0m")
 	_, _ = fmt.Fprintln(helpView, "\n    Version: "+app.wordColor(appVersion))
-	_, _ = fmt.Fprintln(helpView, "\n    Hotkeys description (default values):")
-	_, _ = fmt.Fprintln(helpView, "\n      \033[32mF2\033[0m - interface for ssh manager and contexts switching.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mTab\033[0m - switch to next window.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mShift\033[0m+\033[32mTab\033[0m - return to previous window.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mUp\033[0m/\033[32mPgUp\033[0m/\033[32mk\033[0m and \033[32mDown\033[0m/\033[32mPgDown\033[0m/\033[32mj\033[0m - move up and down through all journal lists and log output,")
+	_, _ = fmt.Fprintln(helpView, "\n    Description of hotkeys:")
+	_, _ = fmt.Fprintf(helpView, "\n      %s - interface for ssh manager and contexts switching.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.ShowManager, "f2")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - switch to next window.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchWindow, "tab")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - return to previous window.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.BackSwitchWindows, "shift+tab")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s and %s - move up and down through all journal lists and log output,\n",
+		hotkeyColor("[▲]")+","+hotkeyColor("PgUp")+","+hotkeyColor(hotkeyValue(config.Hotkeys.Up, "k")),
+		hotkeyColor("[▼]")+","+hotkeyColor("PgDown")+","+hotkeyColor(hotkeyValue(config.Hotkeys.Down, "j")),
+	)
 	_, _ = fmt.Fprintln(helpView, "      as well as changing the filtering mode in the filter window.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mShift\033[0m/\033[32mAlt\033[0m+\033[32mUp\033[0m/\033[32mDown\033[0m - quickly move up and down through all journal lists and log output")
+	_, _ = fmt.Fprintf(helpView, "      %s and %s - quickly move up and down through all lists and logs.\n",
+		hotkeyColor("Shift+[▲]")+","+hotkeyColor("Alt+[▲]"),
+		hotkeyColor("Shift+[▼]")+","+hotkeyColor("Alt+[▼]"),
+	)
 	_, _ = fmt.Fprintln(helpView, "      every 10 or 100 lines (500 for log output).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mShift\033[0m/\033[32mCtrl\033[0m+\033[32mk\033[0m/\033[32mj\033[0m - quickly move up and down (like Vim and alternative for macOS from config).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mLeft\033[0m/\033[32mh\033[0m and \033[32mRight\033[0m/\033[32ml\033[0m - switch between journal lists in the selected window and change the date")
+	_, _ = fmt.Fprintf(helpView, "      %s and %s - quickly move up and down (like Vim and alternative for macOS).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.QuickUp, "shift+k"))+","+hotkeyColor(hotkeyValue(config.Hotkeys.VeryQuickUp, "ctrl+k")),
+		hotkeyColor(hotkeyValue(config.Hotkeys.QuickDown, "shift+j"))+","+hotkeyColor(hotkeyValue(config.Hotkeys.VeryQuickDown, "ctrl+j")))
+	_, _ = fmt.Fprintf(helpView, "      %s and %s - switch between journal lists in the selected window and change the date\n",
+		hotkeyColor("[◄]")+","+hotkeyColor(hotkeyValue(config.Hotkeys.Left, "h")),
+		hotkeyColor("[►]")+","+hotkeyColor(hotkeyValue(config.Hotkeys.Right, "l")))
 	_, _ = fmt.Fprintln(helpView, "      in the filter window.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mDel\033[0m/\033[32mBackspace\033[0m - disable filtering by date.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mEnter\033[0m - load a log from the list window or return to the previous window from the filter window.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32m/\033[0m - go to the filter window from the current list window or logs window.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mEnd\033[0m/\033[32mCtrl\033[0m+\033[32mE\033[0m - go to the end of the log.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mHome\033[0m/\033[32mCtrl\033[0m+\033[32mA\033[0m - go to the top of the log.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32m[\033[0m/\033[32m]\033[0m - change the number of log lines to output (range: 200-200000, default: 10K).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32m{\033[0m/\033[32m}\033[0m - change the update interval of the log output (range: 2-10, default: 5).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mU\033[0m - disable streaming of new events (log is loaded once without update).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mR\033[0m - update the current log output manually (relevant in disable streaming mode).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mQ\033[0m - update all log lists.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mI\033[0m - enable or disable ignore case when filtering.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mW\033[0m - enable or disable log highlighting.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mP\033[0m - change the filtering priority for journald logs or the level for Windows Events.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mB\033[0m - change the system boot period for journald log filtering (all, current or previous).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mD\033[0m - change the Docker log reading mode (sources: stream or json file).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mS\033[0m - change the Docker log stream display mode (all, stdout or stderr only).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mT\033[0m - enable or disable built-in timestamp for Docker and Kubernetes logs.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mO\033[0m - change the Kubernetes pods log mode (current or previous).")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mShift\033[0m+\033[32mC\033[0m - copy the visible text from the log window to the clipboard.")
-	_, _ = fmt.Fprintln(helpView, "      \033[32mCtrl\033[0m+\033[32mC\033[0m - clear input text in the filter window or exit.")
+	_, _ = fmt.Fprintf(helpView, "      %s - disable filtering by date.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.DisableFilterByDate, "delete")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - load a log from the list window or return to the previous window from the filter window.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.LoadJournal, "enter")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - go to the filter window from the current list window or logs window.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.GoToFilter, "/")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - go to the end of the log.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.GoToEnd, "ctrl+e")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - go to the top of the log.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.GoToTop, "ctrl+a")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the number of log lines to output (range: 200-200000, default: %s).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.TailModeLess, "["))+","+hotkeyColor(hotkeyValue(config.Hotkeys.TailModeMore, "]")), app.logViewCount,
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the update interval of the log output (range: 2-10, default: %d).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.UpdateIntervalLess, "{"))+","+hotkeyColor(hotkeyValue(config.Hotkeys.UpdateIntervalMore, "}")), app.logUpdateSeconds,
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - disable streaming of new events (log is loaded once without update).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.AutoUpdateJournal, "ctrl+u")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - update the current log output manually (relevant in disable streaming mode).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.UpdateJournal, "ctrl+r")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - update all log lists.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.UpdateLists, "ctrl+q")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - enable or disable ignore case when filtering.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchIgnoreCaseFilter, "ctrl+i")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - enable or disable log highlighting.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchColorMode, "ctrl+w")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the filtering priority for journald logs or the level for Windows Events.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchPriority, "ctrl+p")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the system boot period for journald log filtering (all, current or previous).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchSystemBootPeriod, "ctrl+b")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the Docker log reading mode (sources: stream or json file).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchDockerMode, "ctrl+d")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the Docker log stream display mode (all, stdout or stderr only).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchStreamMode, "ctrl+s")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - enable or disable built-in timestamp for Docker and Kubernetes logs.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.TimestampShow, "ctrl+t")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - change the Kubernetes pods log mode (current or previous).\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.SwitchKubePreviousPods, "ctrl+o")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - copy the visible text from the log window to the clipboard.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.CopyToClipboard, "shift+c")),
+	)
+	_, _ = fmt.Fprintf(helpView, "      %s - clear input text in the filter window or exit.\n",
+		hotkeyColor(hotkeyValue(config.Hotkeys.Exit, "ctrl+c")),
+	)
 	_, _ = fmt.Fprintln(helpView, "\n    Source code: "+app.wordColor("https://github.com/Lifailon/lazyjournal"))
 }
 
