@@ -46,7 +46,7 @@ tasks:
     cmds:
       - go clean -cache -modcache -testcache
 
-  # Run
+  # Go run
 
   check:
     desc: Run go vet and build check
@@ -71,7 +71,7 @@ tasks:
     cmds:
       - air
 
-  # Test
+  # Go test
 
   install-tparse:
     desc: Install tparse
@@ -146,7 +146,7 @@ tasks:
     cmds:
       - goreleaser --clean --skip=publish,validate,sign
 
-  # Build
+  # Go build
   
   build-clean:
     desc: Clean build directory
@@ -197,7 +197,7 @@ tasks:
     cmds:
       - ls -lh bin
 
-  # Docker buildx
+  # Docker build
 
   docker-builder-create:
     desc: Create buildx builder
@@ -211,6 +211,8 @@ tasks:
 
   docker-builder-start:
     desc: Start builder
+    status: 
+      - docker buildx inspect | grep -q "Status:.*running"
     cmds:
       - docker buildx inspect --bootstrap
 
@@ -231,7 +233,7 @@ tasks:
         docker buildx build \
           --platform $BUILDX_PLATFORM \
           -f docker/debian/Dockerfile \
-          -t lifailon/{{.APP_NAME}}:{{.TAG}} \
+          -t lifailon/{{.APP_NAME}}:$TAG \
           --load .
 
   docker-build-cache:
@@ -243,7 +245,7 @@ tasks:
     desc: Clean builder cache
     cmds:
       - docker buildx prune -af
-      - docker buildx du
+      - task: docker-build-cache
 
   docker-build-history:
     desc: Show build history
@@ -255,7 +257,22 @@ tasks:
     cmds:
       - docker buildx history logs
 
-  # Docker compose
+  install-dive:
+    desc: Install dive
+    cmds:
+      - go install github.com/wagoodman/dive@latest
+
+  dive:
+    desc: Run Docker image analyze
+    env:
+      TAG: '{{.TAG | default "dev"}}'
+    cmds:
+      - | 
+        docker run --rm -it \
+          -v /var/run/docker.sock:/var/run/docker.sock \
+          wagoodman/dive:latest lifailon/{{.APP_NAME}}:$TAG
+
+  # Docker run
   # task docker-run TAG=dev
 
   docker-run:
@@ -302,6 +319,22 @@ tasks:
     cmds:
       - docker run --rm -it --entrypoint bash lifailon/{{.APP_NAME}}:{{.TAG}}
 
+  cert-gen:
+    desc: Generate certificate for ttyd
+    dir: ./docker/debian
+    cmds:
+      - |
+        mkdir -p ./certs
+        openssl req \
+          -newkey rsa:2048 \
+          -nodes \
+          -x509 \
+          -out ./certs/lazyjournal.crt \
+          -keyout ./certs/lazyjournal.key \
+          -days 365 \
+          -subj "/CN=localhost" \
+          -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+
   # Git
 
   git-switch:
@@ -324,3 +357,15 @@ tasks:
     desc: Rollback from stash
     cmds:
       - git stash pop || true
+
+  # Config validation
+
+  install-jsonschema:
+    desc: Install jsonschema validator
+    cmds:
+      - go install github.com/santhosh-tekuri/jsonschema/cmd/jv@latest
+
+  config-check:
+    desc: Configuration validation using schema
+    cmds:
+      - jv config.schema.json config.yml
