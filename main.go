@@ -38,7 +38,7 @@ import (
 	"github.com/Lifailon/lazyjournal/internal/wevtapi"
 )
 
-var appVersion string = "0.8.8"
+var appVersion string = "0.8.9"
 
 // Структура конфигурации
 type Config struct {
@@ -9339,14 +9339,26 @@ func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	helpView.FrameColor = app.selectedFrameColor
 	helpView.TitleColor = app.selectedTitleColor
 	helpView.Clear()
-	_, _ = fmt.Fprintln(helpView, "\n                   \033[32m_                              \033[36m_                                    _ ")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m| |                            \033[36m| |                                  | |")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m| |      __ _  ____ _   _      \033[36m| |  ___   _   _  _ __  _ __    __ _ | |")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m| |     / _` ||_  /| | | | \033[36m_   | | / _ \\ | | | || '__|| '_ \\  / _` || |")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m| |____| (_| | / / | |_| |\033[36m| |__| || (_) || |_| || |   | | | || (_| || |")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m|______|\\__,_|/___| \\__, | \033[36m\\____/  \\___/  \\__,_||_|   |_| |_| \\__,_||_|")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m					 __/ |                                             ")
-	_, _ = fmt.Fprintln(helpView, "                  \033[32m                    |___/\033[0m")
+	_, _ = fmt.Fprintln(helpView)
+	helpLogo := []string{
+		"██                                   ██████                                            ████",
+		"██       ▄▄▄▄▄   ▄▄▄▄▄▄   ▄▄   ▄▄        ██    ▄▄▄▄   ▄▄  ▄▄  ▄▄ ▄▄   ▄▄▄▄▄    ▄▄▄▄▄     ██",
+		"██       ▀▀▀▀██  ▀▀▀██▀   ██   ██        ██  ▄█▀▀▀██  ██  ██  ███▀██  ██▀▀██   ▀▀▀▀██    ██",
+		"██      ▄█▀▀▀██   ▄█▀     ██   ██    ▄   ██  ██   ██  ██  ██  ██      ██  ██  ▄█▀▀▀██    ██",
+		"██████  ▀██████  ██████   ▀█████▀    ▀████▀  ▀████▀   ▀█████  ██      ██  ██  ▀██████  ██████",
+		"                               ██",
+		"                          ▄    ██",
+		"                          ▀████▀",
+	}
+	const helpLogoWordSplit = 34
+	for _, row := range helpLogo {
+		r := []rune(row)
+		if len(r) > helpLogoWordSplit {
+			_, _ = fmt.Fprintln(helpView, "       \033[32m"+string(r[:helpLogoWordSplit])+"\033[36m"+string(r[helpLogoWordSplit:])+"\033[0m")
+		} else {
+			_, _ = fmt.Fprintln(helpView, "       \033[32m"+row+"\033[0m")
+		}
+	}
 	_, _ = fmt.Fprintln(helpView, "\n    Version: "+app.wordColor(appVersion))
 	_, _ = fmt.Fprintln(helpView, "\n    Description of hotkeys:")
 	_, _ = fmt.Fprintf(helpView, "\n      %s - interface for ssh manager and contexts switching.\n",
