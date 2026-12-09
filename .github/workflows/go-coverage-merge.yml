@@ -28,9 +28,8 @@ on:
         default: true
         type: boolean
       Changelog:
-        description: 'Add CHANGELOG to report'
-        default: false
-        type: boolean
+        description: 'Exclude commits from CHANGELOG'
+        default: 'readme|workflow|job|stage|task'
       Shield:
         description: 'Update coverage report to Wiki'
         default: false
@@ -48,6 +47,29 @@ permissions:
   contents: write
 
 jobs:
+  Config:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.inputs.Linux == 'true' }}
+
+    steps:
+      - name: Checkout repository (${{ github.event.inputs.Branch }} branch)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.Branch }}
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.0
+
+      - name: Install jsonschema validator
+        run: |
+          go install github.com/santhosh-tekuri/jsonschema/cmd/jv@latest
+
+      - name: Configuration validation using schema
+        run: |
+          jv config.schema.json config.yml
+
   Linux:
     runs-on: ubuntu-24.04
     if: ${{ github.event.inputs.Linux == 'true' }}
@@ -141,7 +163,7 @@ jobs:
           path: lazyjournal-log.md
 
   Docker:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     if: ${{ github.event.inputs.Docker == 'true' }}
 
     steps:
@@ -293,7 +315,7 @@ jobs:
           path: windows-coverage.out
 
   Lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     if: ${{ github.event.inputs.Golangci == 'true' }}
 
     steps:
@@ -359,12 +381,14 @@ jobs:
   Merge:
     runs-on: ubuntu-latest
     needs: [
+      Config,
       Linux,
       Docker,
       macOS,
       Windows,
       Lint
     ]
+    if: ${{ !failure() && !cancelled() }}
     outputs:
       APP_VERSION:      ${{ steps.app.outputs.VERSION }}
       LINUX_COVERAGE:   ${{ steps.linux.outputs.COVERAGE }}
@@ -575,10 +599,11 @@ jobs:
         run: |
           LATEST_TAG=$(git describe --tags --abbrev=0)
           git --no-pager log "$LATEST_TAG..HEAD" --no-merges \
-            --pretty=tformat:"- [%h](https://github.com/Lifailon/lazyjournal/commit/%h): %s" | tac > CHANGELOG.md
+            --pretty=tformat:"- [%h](https://github.com/Lifailon/lazyjournal/commit/%h): %s" \
+            | grep -Evi '${{ github.event.inputs.Changelog }}' \
+            | tac > CHANGELOG.md || true
 
       - name: Add CHANGELOG to report
-        if: ${{ github.event.inputs.Changelog == 'true' }}
         run: |
           echo "# 🌿 CHANGELOG" >> final-report.md
           cat "CHANGELOG.md" >> final-report.md
