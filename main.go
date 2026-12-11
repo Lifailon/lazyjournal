@@ -407,8 +407,8 @@ var (
 
 // Help flag (-h/--help)
 func showHelp() {
-	fmt.Println("lazyjournal - A TUI for viewing logs from journald, auditd, file system, Docker and Podman containers,")
-	fmt.Println("Compose stacks and Kubernetes pods with supports log highlighting and several filtering modes.")
+	fmt.Println("lazyjournal - TUI for searching and viewing logs from journald, auditd, the file system, Docker and Podman containers,")
+	fmt.Println("Compose stacks, and Kubernetes pods. It supports log highlighting and several filtering modes.")
 	fmt.Println()
 	fmt.Println("If you have problems with the application, please open issue: https://github.com/Lifailon/lazyjournal/issues")
 	fmt.Println()
@@ -5626,14 +5626,14 @@ func (app *App) renderStatus(v *gocui.View) {
 	_, _ = fmt.Fprintf(v,
 		" \033[36m▌\033[0m\033[36m STREAM\033[0m"+
 			" \033[1mUpdate\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Lines\033[0m \033[33m%s\033[0m"+
-			" \033[2m•\033[0m\033[1m Interval\033[0m \033[33m%ds\033[0m"+
-			" \033[2m•\033[0m\033[1m Color\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Lines\033[0m \033[33m%s\033[0m"+
+			" \033[2m·\033[0m\033[1m Interval\033[0m \033[33m%ds\033[0m"+
+			" \033[2m·\033[0m\033[1m Color\033[0m %s"+
 			" \033[2m│\033[0m\033[1;36m FILTER\033[0m"+
-			" \033[1mIgnore case\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Date\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Priority\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Boot\033[0m %s\n",
+			" \033[1mIgnore-case\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Date\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Priority\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Boot\033[0m %s\n",
 		statusBool(app.autoScroll),
 		lines,
 		app.logUpdateSeconds,
@@ -5647,12 +5647,12 @@ func (app *App) renderStatus(v *gocui.View) {
 		" \033[36m▌\033[0m\033[36m SSH\033[0m %s"+
 			" \033[2m│\033[0m\033[36m DOCKER\033[0m"+
 			" \033[1mContext\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Source\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Timestamp\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Source\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Timestamp\033[0m %s"+
 			" \033[2m│\033[0m\033[36m K8S\033[0m"+
 			" \033[1mContext\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Namespace\033[0m %s"+
-			" \033[2m•\033[0m\033[1m Pod\033[0m %s",
+			" \033[2m·\033[0m\033[1m Namespace\033[0m %s"+
+			" \033[2m·\033[0m\033[1m Pod\033[0m %s",
 		statusString(app.sshStatus),
 		statusString(app.dockerContext),
 		statusString(app.dockerStreamLogsStatus),
@@ -5695,10 +5695,10 @@ func statusString(value string) string {
 		return "\033[32m" + "on" + "\033[0m" // Green
 	case "false":
 		return "\033[33m" + "off" + "\033[0m" // Yellow
-	case "stream", "since", "until", "since & until", "current":
+	case "since", "until", "since & until":
 		return "\033[32m" + value + "\033[0m" // Green
-	case "all", "default", "debug", "Verbose":
-		return "\033[2m" + value + "\033[0m" // grey
+	case "stream", "current", "all", "default", "debug", "Verbose":
+		return "\033[2m" + value + "\033[0m" // Grey
 	case "info", "notice", "Information":
 		return "\033[34m" + value + "\033[0m" // Blue
 	case "warning", "warn", "previous", "json", "Warning":
@@ -5711,14 +5711,6 @@ func statusString(value string) string {
 }
 
 func (app *App) setStatusDateFilter() {
-	if app.getOS == "windows" {
-		if app.sinceDateFilterMode {
-			app.filterByDateStatus = "since"
-		} else {
-			app.filterByDateStatus = "false"
-		}
-		return
-	}
 	switch {
 	case app.sinceDateFilterMode && !app.untilDateFilterMode:
 		app.filterByDateStatus = "since"

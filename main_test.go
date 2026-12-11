@@ -2408,8 +2408,8 @@ func TestSetStatusDateFilter(t *testing.T) {
 		{"linux since & until", "linux", true, true, "since & until"},
 		{"linux disabled", "linux", false, false, "false"},
 		{"windows since", "windows", true, false, "since"},
-		{"windows until ignored", "windows", false, true, "false"},
-		{"windows since & until", "windows", true, true, "since"},
+		{"windows until", "windows", false, true, "until"},
+		{"windows since & until", "windows", true, true, "since & until"},
 		{"windows disabled", "windows", false, false, "false"},
 	}
 	for _, tt := range tests {
