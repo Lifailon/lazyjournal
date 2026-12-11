@@ -2148,7 +2148,8 @@ func TestRemoteGetOS(t *testing.T) {
 		binDir := t.TempDir()
 		writeFakeBin(t, binDir, "ssh", "echo Linux")
 		setFakeBinPath(t, binDir)
-		got, err := remoteGetOS([]string{"user@host"})
+		app := &App{sshOptions: []string{"user@host"}}
+		got, err := app.remoteGetOS()
 		if err != nil {
 			t.Fatalf("remoteGetOS returned error: %v", err)
 		}
@@ -2161,7 +2162,8 @@ func TestRemoteGetOS(t *testing.T) {
 		binDir := t.TempDir()
 		writeFakeBin(t, binDir, "ssh", "echo connection refused >&2", "exit 1")
 		setFakeBinPath(t, binDir)
-		if _, err := remoteGetOS([]string{"user@host"}); err == nil {
+		app := &App{sshOptions: []string{"user@host"}}
+		if _, err := app.remoteGetOS(); err == nil {
 			t.Fatal("remoteGetOS expected an error, got nil")
 		}
 	})
@@ -4523,6 +4525,163 @@ func TestSetupLogging(t *testing.T) {
 		app.setupLogging()
 		if app.loggingFile != nil {
 			t.Fatal("setupLogging error must leave loggingFile nil")
+		}
+	})
+}
+
+// Проверка форматирования команды для лога (POSIX и Windows)
+func TestFormatCommandLine(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		posix bool
+		want  string
+	}{
+		{"posix simple", []string{"journalctl", "--version"}, true, "journalctl --version"},
+		{"posix separate args", []string{"docker", "compose", "ls", "-a"}, true, "docker compose ls -a"},
+		{"posix arg with space", []string{"find", "/var/log/my logs"}, true, "find '/var/log/my logs'"},
+		{"posix glob", []string{"cat", "*.log"}, true, "cat '*.log'"},
+		{"posix single quote", []string{"echo", "a'b"}, true, `echo 'a'\''b'`},
+		{"posix empty arg", []string{"echo", ""}, true, "echo ''"},
+		{"posix stat format", []string{"stat", "-c", "%n|%s|%Y"}, true, "stat -c '%n|%s|%Y'"},
+		{"windows simple", []string{"journalctl", "--version"}, false, "journalctl --version"},
+		{"windows path with space", []string{"type", `C:\my logs\app.log`}, false, `type "C:\my logs\app.log"`},
+		{"windows quote inside", []string{"echo", `a"b`}, false, `echo "a\"b"`},
+		{"windows empty arg", []string{"echo", ""}, false, `echo ""`},
+		{"windows ampersand", []string{"echo", "a&b"}, false, `echo "a&b"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := formatCommandLine(tt.args, tt.posix); got != tt.want {
+				t.Fatalf("formatCommandLine(%q, posix=%v) = %q, want %q", tt.args, tt.posix, got, tt.want)
+			}
+		})
+	}
+}
+
+// Проверка обрезки вывода команды в логе
+func TestTrimCommandOutput(t *testing.T) {
+	if got := trimCommandOutput("short text"); got != "short text" {
+		t.Fatalf("trimCommandOutput(short) = %q, want %q", got, "short text")
+	}
+	exact := strings.Repeat("a", 4096)
+	if got := trimCommandOutput(exact); got != exact {
+		t.Fatalf("trimCommandOutput(4096) must not change text, got len %d", len(got))
+	}
+	long := trimCommandOutput(strings.Repeat("a", 5000))
+	if !strings.HasSuffix(long, "... (truncated)") || len(long) != 4096+len("... (truncated)") {
+		t.Fatalf("trimCommandOutput(5000) = len %d, want 4096 + truncation suffix", len(long))
+	}
+}
+
+// Проверка логирования внешних команд через appCommand - запуск, ошибка, пустой вывод
+func TestAppCommandLogging(t *testing.T) {
+	old := slog.Default()
+	defer slog.SetDefault(old)
+
+	newLoggedApp := func(t *testing.T) (*App, string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "app.log")
+		app := &App{loggingPath: path, loggingType: "text"}
+		app.setupLogging()
+		if !app.logging {
+			t.Fatal("logging was not enabled")
+		}
+		t.Cleanup(func() { _ = app.loggingFile.Close() })
+		return app, path
+	}
+	readLog := func(t *testing.T, path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	t.Run("success with output", func(t *testing.T) {
+		binDir := t.TempDir()
+		writeFakeBin(t, binDir, "fakeok", "echo hello-out")
+		setFakeBinPath(t, binDir)
+		app, path := newLoggedApp(t)
+		cmd := app.localCommand("Test action", "fakeok")
+		output, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("Output() error: %v", err)
+		}
+		if strings.TrimSpace(string(output)) != "hello-out" {
+			t.Fatalf("Output() = %q, want %q", output, "hello-out")
+		}
+		logText := readLog(t, path)
+		assertContains(t, logText, "msg=exec")
+		assertContains(t, logText, `action="Test action"`)
+		assertContains(t, logText, "command=fakeok")
+		assertContains(t, logText, "mode=local")
+		if strings.Contains(logText, "Command failed") {
+			t.Fatalf("log must not contain failure for successful command:\n%s", logText)
+		}
+	})
+
+	t.Run("failure with stderr", func(t *testing.T) {
+		binDir := t.TempDir()
+		writeFakeBin(t, binDir, "fakefail", "echo some-error-text >&2", "exit 3")
+		setFakeBinPath(t, binDir)
+		app, path := newLoggedApp(t)
+		cmd := app.localCommand("Test failing action", "fakefail")
+		if _, err := cmd.Output(); err == nil {
+			t.Fatal("Output() expected an error, got nil")
+		}
+		logText := readLog(t, path)
+		assertContains(t, logText, `msg="Command failed"`)
+		assertContains(t, logText, "exitCode=3")
+		assertContains(t, logText, "some-error-text")
+	})
+
+	t.Run("empty output", func(t *testing.T) {
+		binDir := t.TempDir()
+		writeFakeBin(t, binDir, "fakeempty", "exit 0")
+		setFakeBinPath(t, binDir)
+		app, path := newLoggedApp(t)
+		cmd := app.localCommand("Test empty action", "fakeempty")
+		if _, err := cmd.Output(); err != nil {
+			t.Fatalf("Output() error: %v", err)
+		}
+		logText := readLog(t, path)
+		assertContains(t, logText, `msg="Command completed without output"`)
+	})
+
+	t.Run("ssh mode", func(t *testing.T) {
+		binDir := t.TempDir()
+		writeFakeBin(t, binDir, "ssh", "echo Linux")
+		setFakeBinPath(t, binDir)
+		app, path := newLoggedApp(t)
+		app.sshMode = true
+		app.sshOptions = []string{"user@host"}
+		cmd := app.command("Test ssh action", t.Context(), "uname", "-s")
+		if _, err := cmd.Output(); err != nil {
+			t.Fatalf("Output() error: %v", err)
+		}
+		logText := readLog(t, path)
+		assertContains(t, logText, "mode=ssh")
+		assertContains(t, logText, `command="uname -s"`)
+		assertContains(t, logText, "ssh=")
+	})
+
+	t.Run("logging disabled", func(t *testing.T) {
+		binDir := t.TempDir()
+		writeFakeBin(t, binDir, "fakefail", "echo some-error-text >&2", "exit 3")
+		setFakeBinPath(t, binDir)
+		path := filepath.Join(t.TempDir(), "app.log")
+		app := &App{loggingPath: path, loggingType: "text"}
+		if app.logging {
+			t.Fatal("logging must be disabled by default")
+		}
+		cmd := app.localCommand("Test disabled action", "fakefail")
+		if _, err := cmd.Output(); err == nil {
+			t.Fatal("Output() expected an error, got nil")
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("log file must not be created when logging is disabled, stat err = %v", err)
 		}
 	})
 }

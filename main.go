@@ -1237,7 +1237,7 @@ func (app *App) remoteGetOS() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := app.sshCommand(
-		"Get OS on remote host",
+		"Getting OS on remote host",
 		ctx, app.sshOptions, "uname", "-s",
 	)
 	cmd.WaitDelay = 5 * time.Second
@@ -1336,7 +1336,7 @@ func (c *appCommand) logExec() {
 	slog.Info("exec", attrs...)
 }
 
-// Собираем команду, пригодном для копирования в консоль
+// Собирает команду в виде, пригодном для копирования в консоль
 func formatCommandLine(args []string, posix bool) string {
 	quoted := make([]string, len(args))
 	for i, arg := range args {
@@ -1345,6 +1345,9 @@ func formatCommandLine(args []string, posix bool) string {
 	return strings.Join(quoted, " ")
 }
 
+// Экранирует один аргумент команды
+// POSIX - одинарными кавычками
+// Windows - двойными кавычками
 func quoteCommandArg(arg string, posix bool) string {
 	if posix {
 		if arg == "" {
@@ -1365,6 +1368,7 @@ func quoteCommandArg(arg string, posix bool) string {
 	return `"` + strings.ReplaceAll(arg, `"`, `\"`) + `"`
 }
 
+// Выполняет команду и возвращает stdout (результат пишется в лог)
 func (c *appCommand) Output() ([]byte, error) {
 	c.logExec()
 	output, err := c.Cmd.Output()
@@ -1372,6 +1376,7 @@ func (c *appCommand) Output() ([]byte, error) {
 	return output, err
 }
 
+// Выполняет команду и возвращает stdout и stderr (результат пишется в лог)
 func (c *appCommand) CombinedOutput() ([]byte, error) {
 	c.logExec()
 	output, err := c.Cmd.CombinedOutput()
@@ -1379,6 +1384,7 @@ func (c *appCommand) CombinedOutput() ([]byte, error) {
 	return output, err
 }
 
+// Выполняет команду без возврата вывода (результат пишется в лог)
 func (c *appCommand) Run() error {
 	c.logExec()
 	err := c.Cmd.Run()
@@ -1386,6 +1392,7 @@ func (c *appCommand) Run() error {
 	return err
 }
 
+// Запускает команду без ожидания завершения (запуск пишется в лог)
 func (c *appCommand) Start() error {
 	c.logExec()
 	err := c.Cmd.Start()
@@ -1395,6 +1402,7 @@ func (c *appCommand) Start() error {
 	return err
 }
 
+// Ожидает завершения запущенной команды (ошибка пишется в лог)
 func (c *appCommand) Wait() error {
 	c.logExec()
 	err := c.Cmd.Wait()
@@ -1404,7 +1412,9 @@ func (c *appCommand) Wait() error {
 	return err
 }
 
-// Пишет результат команды - WARN с exitCode и текстом ошибки или DEBUG при успешном завершении без вывода
+// Пишет в лог результат выполнения команды
+// При ошибке - предупреждение с кодом завершения и текстом сообщения (первые 4096 символов)
+// При успехе без вывода
 func (c *appCommand) logResult(err error, output []byte) {
 	if !c.app.logging {
 		return
@@ -2460,7 +2470,7 @@ func (app *App) loadServices(journalName string) {
 		var unitTypeFlag = "--type=" + app.unitType // "service,timer,scope,socket,mount" (default: service)
 		logSource := "Loading system unit list from systemd"
 		if journalName != "systemUnits" {
-			logSource = "Get user unit list from systemd"
+			logSource = "Loading user unit list from systemd"
 		}
 		if journalName == "systemUnits" {
 			unitsList = app.command(
@@ -4162,7 +4172,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 			// Читаем файлы в формате ASL (Apple System Log)
 			case strings.HasSuffix(logFullPath, "asl"):
 				cmd = app.command(
-					"Reading logs in asl format",
+					"Reading logs in ASL format",
 					context.TODO(),
 					"syslog", "-f", logFullPath,
 				)
@@ -4309,7 +4319,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 					context.TODO(),
 					unpacker, "-dc", logFullPath,
 				)
-				cmdTail := app.command("Reading the archive log", context.TODO(), "tail", "-n", app.logViewCount)
+				cmdTail := app.command("Reading archive log", context.TODO(), "tail", "-n", app.logViewCount)
 				pipe, err := cmdUnzip.StdoutPipe()
 				if err != nil && !app.testMode {
 					vError, _ := app.gui.View("logs")
@@ -10150,7 +10160,7 @@ func (app *App) nextViewManager(g *gocui.Gui, v *gocui.View, views []string) err
 func (app *App) getDockerContext() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := app.command("Loading the docker context list", ctx, "docker", "context", "ls", "-q")
+	cmd := app.command("Loading docker context list", ctx, "docker", "context", "ls", "-q")
 	context, err := cmd.Output()
 	if err == nil {
 		strCtx := string(context)
