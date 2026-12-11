@@ -13,6 +13,7 @@ import (
 	"log"
 	"log/slog"
 	"math"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/user"
@@ -24,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -9318,6 +9320,86 @@ func hotkeyValue(configKey, defaultKey string) string {
 	return key
 }
 
+var (
+	// Гарантирует однократный запуск проверки обновления за все время работы приложения
+	updateOnce sync.Once
+	// Потокобезопасно хранит результат проверки (вместо mutex)
+	updatePointer atomic.Pointer[string]
+)
+
+// Запрашивает последний номер релиза из GitHub и сохраняет в переменную
+func fetchLatestVersion() {
+	// Итоговая версия (по умолчанию пустая, если запрос не удался)
+	version := ""
+	// Сохраняем результат при выходе из функци
+	// nil во время проверке (после инициализации) и пустой при ошибке (после вызова Store)
+	defer func() { updatePointer.Store(&version) }()
+	// Ограничиваем весь HTTP-запрос тремя секундами, чтобы не зависнуть без интернета
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// Завершаем таймер контекста после завершения функции
+	defer cancel()
+	// Формируем GET-запрос к GitHub API
+	url := "https://api.github.com/repos/Lifailon/lazyjournal/releases/latest"
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return
+	}
+	request.Header.Set("User-Agent", "lazyjournal")
+	// Выполняем запрос через стандартный HTTP-клиент
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return
+	}
+	// Закрываем тело ответа после обработки
+	defer func() { _ = response.Body.Close() }()
+	// Проверяем статус ответа на 200 OK
+	if response.StatusCode != http.StatusOK {
+		return
+	}
+	// Описываем минимальную структуру ответа
+	var release struct {
+		TagName string `json:"tag_name"`
+	}
+	// Парсим JSON-ответ и заполняем структуру release по указателю
+	if json.NewDecoder(response.Body).Decode(&release) != nil {
+		return
+	}
+	version = release.TagName
+}
+
+// Запускает проверку версии и обновляет текущий статус для справки
+func (app *App) versionStatus(g *gocui.Gui) string {
+	updateOnce.Do(func() {
+		// Выполняем запрос в отдельной горутине, чтобы не блокировать интерфейс
+		go func() {
+			// Получаем последнюю версию из GitHub с сохраняем результат в updatePointer
+			fetchLatestVersion()
+			// Планируем перерисовку окна Help с новым статусом
+			g.Update(func(g *gocui.Gui) error {
+				// Не перерисовываем, если пользователь уже закрыл справку
+				if _, err := g.View("help"); err != nil {
+					return nil
+				}
+				app.showInterfaceHelp(g)
+				return nil
+			})
+		}()
+	})
+	// При первом открытии возвращяет nil
+	// После ответа от GitHub вызывается showInterfaceHelp(), где повторно заходим в этот блок и возвращяем номер версии или ""
+	latest := updatePointer.Load()
+	switch {
+	case latest == nil:
+		return "\033[2mChecking for updates...\033[0m"
+	case *latest == "":
+		return "\033[31mUpdate check failed\033[0m"
+	case *latest == strings.TrimPrefix(appVersion, "v"):
+		return "\033[32mUp to date\033[0m"
+	default:
+		return "🚀 \033[33mUpdate available: " + *latest + "\033[0m"
+	}
+}
+
 // Интерфейс справки (F1)
 func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	// Получаем размеры терминала
@@ -9341,7 +9423,7 @@ func (app *App) showInterfaceHelp(g *gocui.Gui) {
 	helpView.Clear()
 	_, _ = fmt.Fprintln(helpView)
 	helpLogo := []string{
-		"██                                   ██████                                            ████",
+		"🦥                                   ███████                                           ████",
 		"██       ▄▄▄▄▄   ▄▄▄▄▄▄   ▄▄   ▄▄        ██    ▄▄▄▄   ▄▄  ▄▄  ▄▄ ▄▄   ▄▄▄▄▄    ▄▄▄▄▄     ██",
 		"██       ▀▀▀▀██  ▀▀▀██▀   ██   ██        ██  ▄█▀▀▀██  ██  ██  ███▀██  ██▀▀██   ▀▀▀▀██    ██",
 		"██      ▄█▀▀▀██   ▄█▀     ██   ██    ▄   ██  ██   ██  ██  ██  ██      ██  ██  ▄█▀▀▀██    ██",
@@ -9359,7 +9441,7 @@ func (app *App) showInterfaceHelp(g *gocui.Gui) {
 			_, _ = fmt.Fprintln(helpView, "       \033[32m"+row+"\033[0m")
 		}
 	}
-	_, _ = fmt.Fprintln(helpView, "\n    Version: "+app.wordColor(appVersion))
+	_, _ = fmt.Fprintln(helpView, "\n    Version: "+app.wordColor(appVersion)+" · "+app.versionStatus(g))
 	_, _ = fmt.Fprintln(helpView, "\n    Description of hotkeys:")
 	_, _ = fmt.Fprintf(helpView, "\n      %s - interface for ssh manager and contexts switching.\n",
 		hotkeyColor(hotkeyValue(config.Hotkeys.ShowManager, "f2")),
