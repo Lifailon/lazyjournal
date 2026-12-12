@@ -696,7 +696,10 @@ func (app *App) showAudit() {
 		app.journalField = "SYSLOG_IDENTIFIER"
 		app.journalPriority = "debug"
 		app.journalBootPeriod = "all"
-		csCheck := exec.Command("journalctl", "--version")
+		csCheck := app.localCommand(
+			"Checking journalctl installation",
+			"journalctl", "--version",
+		)
 		_, err := csCheck.Output()
 		if err == nil {
 			auditText = append(auditText,
@@ -727,7 +730,10 @@ func (app *App) showAudit() {
 		auditText = append(auditText,
 			"auditd:",
 		)
-		csCheck = exec.Command("dpkg-query", "-W", "-f='${Version}'", "auditd")
+		csCheck = app.localCommand(
+			"Checking auditd installation",
+			"dpkg-query", "-W", "-f='${Version}'", "auditd",
+		)
 		auditdVersion, err := csCheck.Output()
 		if err == nil {
 			auditdVersionString := strings.ReplaceAll(string(auditdVersion), "'", "")
@@ -793,11 +799,17 @@ func (app *App) showAudit() {
 		switch cs {
 		case "compose":
 			composeBin := "docker compose"
-			csCheck := exec.Command("docker", "compose", "version")
+			csCheck := app.localCommand(
+				"Checking docker compose plugin installation",
+				"docker", "compose", "version",
+			)
 			output, err := csCheck.Output()
 			if err != nil {
 				composeBin = "docker-compose"
-				csCheck = exec.Command(composeBin, "version")
+				csCheck = app.localCommand(
+					"Checking docker compose installation",
+					composeBin, "version",
+				)
 				output, err = csCheck.Output()
 			}
 			if err == nil {
@@ -817,11 +829,18 @@ func (app *App) showAudit() {
 					}
 				}
 				auditText = append(auditText, "    version: "+csVersion)
-				var cmd *exec.Cmd
+				var cmd *appCommand
+				logAction := "Loading docker compose stack list"
 				if composeBin == "docker compose" {
-					cmd = exec.Command("docker", "compose", "ls", "-a")
+					cmd = app.localCommand(
+						logAction,
+						"docker", "compose", "ls", "-a",
+					)
 				} else {
-					cmd = exec.Command(composeBin, "ls", "-a")
+					cmd = app.localCommand(
+						logAction,
+						composeBin, "ls", "-a",
+					)
 				}
 				_, err := cmd.Output()
 				if err == nil {
@@ -835,7 +854,10 @@ func (app *App) showAudit() {
 			}
 		case "kubernetes":
 			cs = "kubectl"
-			csCheck := exec.Command(cs, "version")
+			csCheck := app.localCommand(
+				"Checking kubectl installation",
+				cs, "version",
+			)
 			output, _ := csCheck.Output()
 			// По умолчанию у version код возврата всегда 1, по этому проверяем вывод
 			if strings.Contains(string(output), "Version:") {
@@ -858,7 +880,8 @@ func (app *App) showAudit() {
 					app.kubernetesNamespace = "--namespace=" + app.kubernetesNamespace
 				}
 				// kubectl pods
-				cmd := exec.Command(
+				cmd := app.localCommand(
+					"Loading kubernetes pod list",
 					cs, "get", "pods", "--context", app.kubernetesContext, app.kubernetesNamespace,
 					"-o", "jsonpath={range .items[*]}{.metadata.uid} {.metadata.name} {.status.phase}{'\\n'}{end}",
 				)
@@ -872,7 +895,8 @@ func (app *App) showAudit() {
 				// kubectl context
 				auditText = append(auditText, "    context: ")
 				auditText = append(auditText, "      current: "+app.kubernetesContext)
-				cmd = exec.Command(
+				cmd = app.localCommand(
+					"Loading kubernetes context list",
 					cs, "config", "get-contexts", "-o", "name", "--context", app.kubernetesContext,
 				)
 				contexts, err := cmd.Output()
@@ -884,7 +908,8 @@ func (app *App) showAudit() {
 				// kubectl namespace
 				auditText = append(auditText, "    namespace: ")
 				auditText = append(auditText, "      current: "+currentNamespace)
-				cmd = exec.Command(
+				cmd = app.localCommand(
+					"Loading kubernetes namespace list",
 					cs, "get", "namespaces", "-o", "name", "--context", app.kubernetesContext,
 				)
 				namespaces, err := cmd.Output()
@@ -898,7 +923,10 @@ func (app *App) showAudit() {
 			}
 		// docker/podman case
 		default:
-			csCheck := exec.Command(cs, "--version")
+			csCheck := app.localCommand(
+				"Checking "+cs+" installation",
+				cs, "--version",
+			)
 			output, err := csCheck.Output()
 			if err == nil {
 				auditText = append(auditText, "    installed: true")
@@ -908,7 +936,8 @@ func (app *App) showAudit() {
 				}
 				csVersion = strings.Split(csVersion, ", ")[0]
 				auditText = append(auditText, "    version: "+csVersion)
-				cmd := exec.Command(
+				cmd := app.localCommand(
+					"Loading container list",
 					cs, "ps", "-a",
 				)
 				_, err = cmd.Output()
@@ -922,7 +951,10 @@ func (app *App) showAudit() {
 				if cs == "docker" {
 					auditText = append(auditText, "    context: ")
 					auditText = append(auditText, "      current: "+app.dockerContext)
-					cmd = exec.Command(cs, "context", "ls", "-q")
+					cmd = app.localCommand(
+						"Loading docker context list",
+						cs, "context", "ls", "-q",
+					)
 					contexts, err := cmd.Output()
 					if err == nil {
 						auditText = append(auditText, "      count: "+strconv.Itoa(len(strings.Split(strings.TrimSpace(string(contexts)), "\n"))))
@@ -992,20 +1024,22 @@ func (config *Config) parseConfig(configData []byte, configPath string) (string,
 }
 
 func (app *App) setupLogging() {
-	app.logging = true
 	logFile, err := os.OpenFile(
 		app.loggingPath,
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND,
 		0666,
 	)
+	// Не включаем логирование, если файл недоступен (slog начнет писать в stderr и испортит TUI)
 	if err != nil {
 		return
 	}
 	app.loggingFile = logFile
+	app.logging = true
 	var logger *slog.Logger
 	loggingOpts := &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	}
+	// Определяем режим логирования (text или json)
 	if app.loggingType == "json" {
 		jsonHandler := slog.NewJSONHandler(logFile, loggingOpts)
 		logger = slog.New(jsonHandler)
@@ -1014,7 +1048,14 @@ func (app *App) setupLogging() {
 		logger = slog.New(textHandler)
 	}
 	slog.SetDefault(logger)
-	slog.Info("Launching lazyjournal")
+	// Фиксируем запуск приложения в режиме логирования
+	slog.Info("Launching lazyjournal",
+		"version", appVersion,
+		"os", app.getOS,
+		"arch", app.getArch,
+		"path", app.loggingPath,
+		"format", app.loggingType,
+	)
 }
 
 // Предварительная компиляция регулярных выражений для покраски вывода и их доступности в тестах
@@ -1090,9 +1131,9 @@ func parseColorStyle(values StyleAttributes, defaultColor, inheritedFg gocui.Att
 			style |= a
 		}
 	}
-	// awesome-gocui only inherits g.FgColor when TitleColor == ColorDefault;
-	// resolve inheritedFg before combining with style bits so [default, bold]
-	// preserves a non-default foregroundColor.
+	// awesome-gocui наследует g.FgColor только в том случае, если TitleColor == ColorDefault
+	// Определяем наследование FgColor (inheritedFg) до объединения со стилевыми атрибутами,
+	// чтобы сочетание [default, bold] сохраняло заданный (отличный от default) цвет переднего плана.
 	if color == gocui.ColorDefault && style != 0 {
 		color = inheritedFg
 	}
@@ -1161,17 +1202,26 @@ func (app *App) applyInterfaceColors(cfg Interface) {
 // Функция получения списка всех доступных полей в журналах или списка загрузкок системы для проверки значения флага
 func (app *App) journalCheck(mode string) ([]string, error) {
 	var flag string
+	// Фиксируем событие для логирования
+	var action string
 	cli := "journalctl"
 	switch mode {
 	case "units":
 		cli = "systemctl"
 		flag = "--type=help"
+		action = "Loading systemd unit type list"
 	case "fields":
 		flag = "--fields"
+		action = "Loading journald field list"
 	case "boots":
 		flag = "--list-boots"
+		action = "Loading journald boot list"
 	}
-	cmd := app.sshExec(context.TODO(), cli, "--no-pager", flag)
+	cmd := app.command(
+		action,
+		context.TODO(),
+		cli, "--no-pager", flag,
+	)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", string(output), err)
@@ -1180,7 +1230,25 @@ func (app *App) journalCheck(mode string) ([]string, error) {
 	}
 }
 
-// ---------------------------------------- ssh ----------------------------------------
+// ---------------------------------------- exec.Command (local/ssh) ----------------------------------------
+
+// Функция для опредиления название удаленной системы с timeout в 5 секунд
+func (app *App) remoteGetOS() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := app.sshCommand(
+		"Getting OS on remote host",
+		ctx, app.sshOptions, "uname", "-s",
+	)
+	cmd.WaitDelay = 5 * time.Second
+	// Извлекаем комбинированный вывод (захватываем stdout и stderr) для вывода ошибки подключения
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", strings.TrimSpace(string(output)), err)
+	} else {
+		return strings.ToLower(strings.TrimSpace(string(output))), nil
+	}
+}
 
 // Экранирует аргумент для безопасной передачи в удаленную оболочку через ssh
 func shellQuote(arg string) string {
@@ -1216,19 +1284,171 @@ func (app *App) sshExec(ctx context.Context, name string, args ...string) *exec.
 	return sshExec(ctx, app.sshMode, app.sshOptions, name, args...)
 }
 
-// Функция для опредиления название удаленной системы с timeout в 5 секунд
-func remoteGetOS(sshOptions []string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd := sshExec(ctx, true, sshOptions, "uname", "-s")
-	cmd.WaitDelay = 5 * time.Second
-	// Извлекаем комбинированный вывод (захватываем stdout и stderr) для вывода ошибки подключения
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", strings.TrimSpace(string(output)), err)
-	} else {
-		return strings.ToLower(strings.TrimSpace(string(output))), nil
+// Обертка над exec.Cmd, которая пишет в лог событие (action), запускаемую команду, ошибки выполнения и пустой вывод.
+// Команда в логе экранируется так, чтобы ее можно было скопировать в консоль и проверить вручную.
+type appCommand struct {
+	*exec.Cmd
+	app     *App
+	action  string
+	command string
+	remote  bool
+	logged  bool
+}
+
+// Создает внешнюю команду с учетом режима ssh и логирует ее запуск
+func (app *App) command(action string, ctx context.Context, name string, args ...string) *appCommand {
+	cmd := app.sshExec(ctx, name, args...)
+	return app.wrapCommand(action, cmd, name, args, app.sshMode)
+}
+
+// Создает локальную команду даже при включенном режиме ssh (например, для временных файлов и диагностики audit)
+func (app *App) localCommand(action string, name string, args ...string) *appCommand {
+	return app.wrapCommand(action, exec.Command(name, args...), name, args, false)
+}
+
+// Создает ssh-команду с явно переданными опциями подключения
+func (app *App) sshCommand(action string, ctx context.Context, sshOptions []string, name string, args ...string) *appCommand {
+	cmd := sshExec(ctx, true, sshOptions, name, args...)
+	return app.wrapCommand(action, cmd, name, args, true)
+}
+
+// Оборачивает готовый *exec.Cmd в *appCommand
+func (app *App) wrapCommand(action string, cmd *exec.Cmd, name string, args []string, remote bool) *appCommand {
+	command := formatCommandLine(append([]string{name}, args...), remote || runtime.GOOS != "windows")
+	return &appCommand{Cmd: cmd, app: app, action: action, command: command, remote: remote}
+}
+
+// logExec пишет команду в лог один раз перед ее запуском.
+func (c *appCommand) logExec() {
+	if !c.app.logging || c.logged {
+		return
 	}
+	c.logged = true
+	attrs := []any{
+		"action", c.action,
+		"command", c.command,
+		"mode", map[bool]string{true: "ssh", false: "local"}[c.remote],
+	}
+	// Для ssh дополнительно фиксируем фактическую локальную команду, чтобы ее можно было повторить вместе с параметрами подключения
+	if c.remote {
+		attrs = append(attrs, "ssh", formatCommandLine(c.Cmd.Args, runtime.GOOS != "windows"))
+	}
+	slog.Info("exec", attrs...)
+}
+
+// Собирает команду в виде, пригодном для копирования в консоль
+func formatCommandLine(args []string, posix bool) string {
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = quoteCommandArg(arg, posix)
+	}
+	return strings.Join(quoted, " ")
+}
+
+// Экранирует один аргумент команды
+// POSIX - одинарными кавычками
+// Windows - двойными кавычками
+func quoteCommandArg(arg string, posix bool) string {
+	if posix {
+		if arg == "" {
+			return "''"
+		}
+		if !strings.ContainsAny(arg, " \t\n\r\"'\\$`;&|<>()*?[]{}!~#") {
+			return arg
+		}
+		return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+	}
+	// Windows: заключение в двойные кавычки для cmd/PowerShell
+	if arg == "" {
+		return `""`
+	}
+	if !strings.ContainsAny(arg, " \t\n\r\"&|<>^") {
+		return arg
+	}
+	return `"` + strings.ReplaceAll(arg, `"`, `\"`) + `"`
+}
+
+// Выполняет команду и возвращает stdout (результат пишется в лог)
+func (c *appCommand) Output() ([]byte, error) {
+	c.logExec()
+	output, err := c.Cmd.Output()
+	c.logResult(err, output)
+	return output, err
+}
+
+// Выполняет команду и возвращает stdout и stderr (результат пишется в лог)
+func (c *appCommand) CombinedOutput() ([]byte, error) {
+	c.logExec()
+	output, err := c.Cmd.CombinedOutput()
+	c.logResult(err, output)
+	return output, err
+}
+
+// Выполняет команду без возврата вывода (результат пишется в лог)
+func (c *appCommand) Run() error {
+	c.logExec()
+	err := c.Cmd.Run()
+	c.logResult(err, nil)
+	return err
+}
+
+// Запускает команду без ожидания завершения (запуск пишется в лог)
+func (c *appCommand) Start() error {
+	c.logExec()
+	err := c.Cmd.Start()
+	if err != nil {
+		c.logResult(err, nil)
+	}
+	return err
+}
+
+// Ожидает завершения запущенной команды (ошибка пишется в лог)
+func (c *appCommand) Wait() error {
+	c.logExec()
+	err := c.Cmd.Wait()
+	if err != nil {
+		c.logResult(err, nil)
+	}
+	return err
+}
+
+// Пишет в лог результат выполнения команды
+// При ошибке - предупреждение с кодом завершения и текстом сообщения (первые 4096 символов)
+// При успехе без вывода
+func (c *appCommand) logResult(err error, output []byte) {
+	if !c.app.logging {
+		return
+	}
+	attrs := []any{
+		"action", c.action,
+		"command", c.command,
+	}
+	if c.Cmd.ProcessState != nil {
+		attrs = append(attrs, "exitCode", c.Cmd.ProcessState.ExitCode())
+	}
+	if err != nil {
+		attrs = append(attrs, "error", err)
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			attrs = append(attrs, "stderr", trimCommandOutput(string(exitErr.Stderr)))
+		} else if len(output) > 0 {
+			attrs = append(attrs, "output", trimCommandOutput(string(output)))
+		}
+		slog.Warn("Command failed", attrs...)
+		return
+	}
+	if len(output) == 0 {
+		slog.Debug("Command completed without output", attrs...)
+	}
+}
+
+// trimCommandOutput ограничивает размер вывода в логе, чтобы не раздувать файл.
+func trimCommandOutput(output string) string {
+	const maxLen = 4096
+	if len(output) <= maxLen {
+		return output
+	}
+	return output[:maxLen] + "... (truncated)"
 }
 
 // ---------------------------------------- gocui ----------------------------------------
@@ -1376,38 +1596,10 @@ func runGoCui(mock bool) {
 		os.Exit(0)
 	}
 
-	if *audit {
-		app.showAudit()
-		os.Exit(0)
-	}
-
 	// Проверяем и извлекаем значения настроек для флагов из конфигурации (#27)
 	_, errConfig := config.getConfig()
-	if errConfig != nil {
+	if errConfig != nil && !*audit {
 		fmt.Println(errConfig)
-	}
-
-	// Включаем режим ssh до проверки флагов journald,
-	// чтобы проверки (unit-types/journal-field/journal-boot) выполнялись на удаленном хосте
-	commandLineMode := *commandColor || *commandExact != "" || *commandFuzzy != "" || *commandRegex != ""
-	if !commandLineMode {
-		if *sshModeFlag != "" {
-			options := strings.Fields(*sshModeFlag)
-			app.sshOptions = options
-			remoteOS, err := remoteGetOS(app.sshOptions)
-			if err != nil {
-				app.sshMode = false
-				app.sshStatus = "false"
-				app.getOS = runtime.GOOS
-			} else {
-				app.sshMode = true
-				// Забираем только название хоста в статус
-				app.sshStatus = options[0]
-				app.getOS = remoteOS
-			}
-		} else {
-			app.sshStatus = "false"
-		}
 	}
 
 	// Берем значение из конфигурации, если значение в конфигурации не пустое и значение флага по умолчанию
@@ -1432,9 +1624,39 @@ func runGoCui(mock bool) {
 		app.loggingType = "text"
 	}
 
-	// Включаем логирование
+	// Включаем логирование до audit и ssh-проверки, чтобы в лог попали диагностические команды и подключение к удаленному хосту
 	if *loggingFlag {
 		app.setupLogging()
+	}
+
+	if *audit {
+		app.showAudit()
+		if app.loggingFile != nil {
+			_ = app.loggingFile.Close()
+		}
+		os.Exit(0)
+	}
+
+	// Включаем режим ssh до проверки флагов journald, чтобы проверки (unit-types/journal-field/journal-boot) выполнялись на удаленном хосте
+	commandLineMode := *commandColor || *commandExact != "" || *commandFuzzy != "" || *commandRegex != ""
+	if !commandLineMode {
+		if *sshModeFlag != "" {
+			options := strings.Fields(*sshModeFlag)
+			app.sshOptions = options
+			remoteOS, err := app.remoteGetOS()
+			if err != nil {
+				app.sshMode = false
+				app.sshStatus = "false"
+				app.getOS = runtime.GOOS
+			} else {
+				app.sshMode = true
+				// Забираем только название хоста в статус
+				app.sshStatus = options[0]
+				app.getOS = remoteOS
+			}
+		} else {
+			app.sshStatus = "false"
+		}
 	}
 
 	// -d/tail-mode-disable
@@ -1747,12 +1969,14 @@ func runGoCui(mock bool) {
 		f, err := os.Open(dir)
 		if err != nil {
 			app.dockerStreamLogsStatus = app.dockerStreamMode
+			app.dockerStreamLogs = true
 		} else {
 			// Пробуем прочитать имя первого элемента (проверить список файлов/директорий)
 			_, err = f.Readdirnames(1)
 			_ = f.Close()
 			if err != nil {
 				app.dockerStreamLogsStatus = app.dockerStreamMode
+				app.dockerStreamLogs = true
 			} else {
 				app.dockerStreamLogsStatus = "json"
 			}
@@ -1900,7 +2124,11 @@ func runGoCui(mock bool) {
 
 	// This probe is only needed by the TUI. Keeping it out of command-line mode
 	// avoids starting Docker while processing piped input.
-	composeVer := app.sshExec(context.TODO(), "docker", "compose", "version")
+	composeVer := app.command(
+		"Checking docker compose plugin installation",
+		context.TODO(),
+		"docker", "compose", "version",
+	)
 	_, composeErr := composeVer.Output()
 	if composeErr != nil {
 		app.dockerCompose = "docker-compose"
@@ -2213,11 +2441,12 @@ func parseDateFromName(name string) time.Time {
 func (app *App) loadServices(journalName string) {
 	app.journals = nil
 	// Проверка, что в системе установлена и поддерживается утилита journalctl
-	checkJournald := app.sshExec(context.TODO(), "journalctl", "--version")
+	checkJournald := app.command(
+		"Checking journalctl installation",
+		context.TODO(),
+		"journalctl", "--version",
+	)
 	// Проверяем на ошибки (очищаем список служб, отключаем курсор и выводим ошибку)
-	if app.logging {
-		slog.Info(checkJournald.String(), "action", "Check the binary")
-	}
 	_, err := checkJournald.Output()
 	if err != nil && !app.testMode {
 		vError, _ := app.gui.View("services")
@@ -2239,23 +2468,24 @@ func (app *App) loadServices(journalName string) {
 			boot_id: "_all",
 		})
 		// (1) Получаем список всех юнитов со статусом работы через systemctl в формате JSON
-		var unitsList *exec.Cmd
+		var unitsList *appCommand
 		var unitTypeFlag = "--type=" + app.unitType // "service,timer,scope,socket,mount" (default: service)
-		if journalName == "systemUnits" {
-			unitsList = app.sshExec(context.TODO(),
-				"systemctl", "list-units", "--all", unitTypeFlag, "--no-legend", "--no-pager", "--output=json")
-		} else {
-			unitsList = app.sshExec(context.TODO(),
-				"systemctl", "--user", "list-units", "--all", unitTypeFlag, "--no-legend", "--no-pager", "--output=json")
+		logSource := "Loading system unit list from systemd"
+		if journalName != "systemUnits" {
+			logSource = "Loading user unit list from systemd"
 		}
-		if app.logging {
-			var logSource string
-			if journalName == "systemUnits" {
-				logSource = "Loading the system units"
-			} else {
-				logSource = "Loading the user units"
-			}
-			slog.Info(unitsList.String(), "action", logSource)
+		if journalName == "systemUnits" {
+			unitsList = app.command(
+				logSource,
+				context.TODO(),
+				"systemctl", "list-units", "--all", unitTypeFlag, "--no-legend", "--no-pager", "--output=json",
+			)
+		} else {
+			unitsList = app.command(
+				logSource,
+				context.TODO(),
+				"systemctl", "--user", "list-units", "--all", unitTypeFlag, "--no-legend", "--no-pager", "--output=json",
+			)
 		}
 		output, err := unitsList.Output()
 		if !app.testMode {
@@ -2303,17 +2533,11 @@ func (app *App) loadServices(journalName string) {
 			}
 		}
 		// (2) Получаем список всех юнит-файлов для извлечения статуса автозагрузки и отключенных сервисов
-		unitFilesList := app.sshExec(context.TODO(),
-			"systemctl", "list-unit-files", unitTypeFlag, "--all", "--no-legend", "--no-pager", "--output=json", "--state=enabled,disabled")
-		if app.logging {
-			var logSource string
-			if journalName == "systemUnits" {
-				logSource = "Loading the system units"
-			} else {
-				logSource = "Loading the user units"
-			}
-			slog.Info(unitFilesList.String(), "action", logSource)
-		}
+		unitFilesList := app.command(
+			logSource,
+			context.TODO(),
+			"systemctl", "list-unit-files", unitTypeFlag, "--all", "--no-legend", "--no-pager", "--output=json", "--state=enabled,disabled",
+		)
 		output, _ = unitFilesList.Output()
 		var unitFiles []map[string]any
 		err = json.Unmarshal(output, &unitFiles)
@@ -2406,10 +2630,11 @@ func (app *App) loadServices(journalName string) {
 		})
 		// journalctl -n 1 -o json | jq keys
 		var fieldFlag = "--field=" + app.journalField // SYSLOG_IDENTIFIER/_UID/_PID/_COMM/_EXE/_CMDLINE
-		cmd := app.sshExec(context.TODO(), "journalctl", "--no-pager", fieldFlag)
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Loading the system journals")
-		}
+		cmd := app.command(
+			"Loading system journal list",
+			context.TODO(),
+			"journalctl", "--no-pager", fieldFlag,
+		)
 		output, err := cmd.Output()
 		if !app.testMode {
 			if err != nil {
@@ -2452,10 +2677,11 @@ func (app *App) loadServices(journalName string) {
 	// Kernel boot list from journald
 	case "kernelBoot":
 		// Получаем список загрузок системы
-		cmd := app.sshExec(context.TODO(), "journalctl", "--list-boots", "-o", "json")
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Loading the kernel boot")
-		}
+		cmd := app.command(
+			"Loading system boot list",
+			context.TODO(),
+			"journalctl", "--list-boots", "-o", "json",
+		)
 		bootOutput, err := cmd.Output()
 		if !app.testMode {
 			if err != nil {
@@ -2550,10 +2776,11 @@ func (app *App) loadServices(journalName string) {
 	// Audit rules keys from auditd
 	case "auditd":
 		// Получаем список правил
-		cmd := app.sshExec(context.TODO(), "auditctl", "-l")
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Loading the audit rules keys")
-		}
+		cmd := app.command(
+			"Loading audit rules keys",
+			context.TODO(),
+			"auditctl", "-l",
+		)
 		output, err := cmd.Output()
 		// Проверяем, что auditd установлен и на ошибку доступа
 		if !app.testMode {
@@ -2627,7 +2854,7 @@ func (app *App) loadWinEvents() {
 	channels, err := wevtapi.ListChannels()
 	if err != nil {
 		if app.logging {
-			slog.Info("Error loading Windows Events via wevtapi", "error", err)
+			slog.Warn("Error Windows Event list via wevtapi", "error", err)
 		}
 		return
 	}
@@ -2893,10 +3120,11 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		} else {
 			serviceName = app.lastBootId
 		}
-		cmd := app.sshExec(context.TODO(), "ausearch", "-k", serviceName, "--format", "interpret")
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Reading logs from audit rules keys")
-		}
+		cmd := app.command(
+			"Reading audit logs",
+			context.TODO(),
+			"ausearch", "-k", serviceName, "--format", "interpret",
+		)
 		output, err = cmd.Output()
 		if err != nil && !app.testMode {
 			v, _ := app.gui.View("logs")
@@ -2924,10 +3152,11 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		} else {
 			boot_id = app.lastBootId
 		}
-		cmd := app.sshExec(context.TODO(), "journalctl", "-k", "-b", boot_id, "--no-pager", "-n", app.logViewCount)
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Reading logs from kernel boot")
-		}
+		cmd := app.command(
+			"Reading system boot logs",
+			context.TODO(),
+			"journalctl", "-k", "-b", boot_id, "--no-pager", "-n", app.logViewCount,
+		)
 		output, err = cmd.Output()
 		if err != nil && !app.testMode {
 			v, _ := app.gui.View("logs")
@@ -2945,22 +3174,21 @@ func (app *App) loadJournalLogs(serviceName string, newUpdate bool) {
 		if len(serviceNameNew) >= 2 {
 			serviceName = serviceNameNew[1]
 		}
-		var cmd *exec.Cmd
+		var cmd *appCommand
 		args := app.buildJournaldArgs(selectUnits, serviceName)
-		// Проверяем режим работы и формируем команду для выполнения
-		cmd = app.sshExec(context.TODO(), "journalctl", args...)
-		if app.logging {
-			var logSource string
-			switch app.selectUnits {
-			case "systemUnits":
-				logSource = "Reading logs from system units"
-			case "userUnits":
-				logSource = "Reading logs from user units"
-			default:
-				logSource = "Reading logs from system journals"
-			}
-			slog.Info(cmd.String(), "action", logSource)
+		logSource := "Reading journal logs"
+		switch app.selectUnits {
+		case "systemUnits":
+			logSource = "Reading system unit logs"
+		case "userUnits":
+			logSource = "Reading user unit logs"
 		}
+		// Проверяем режим работы и формируем команду для выполнения
+		cmd = app.command(
+			logSource,
+			context.TODO(),
+			"journalctl", args...,
+		)
 		output, err = cmd.Output()
 		if err != nil && !app.testMode {
 			v, _ := app.gui.View("logs")
@@ -3051,7 +3279,7 @@ func (app *App) loadWinEventLog(eventName string) ([]byte, error) {
 	events, err := wevtapi.ReadChannel(eventName, limit, minLevel, maxLevel, since)
 	if err != nil {
 		if app.logging {
-			slog.Info("Error reading windows event log via wevtapi", "error", err)
+			slog.Warn("Error reading windows event log via wevtapi", "error", err)
 		}
 		return nil, err
 	}
@@ -3207,12 +3435,12 @@ func (fi *fileInfo) Sys() any           { return nil }
 // Имитация метода os.Stat через exec.Command
 func (app *App) statFile(path string) (os.FileInfo, error) {
 	if app.sshMode {
-		// Аргументы для команды stats. Ключи для перехода по символическим ссылкам
-		// для получения информации о целевых файлах (для проверки доступа) и форматирования вывода
-		cmd := app.sshExec(context.TODO(), "stat", "-L", "-c", "%n|%s|%Y", path)
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Loading the log files")
-		}
+		// Ключи для перехода по символическим ссылкам, получения информации о целевых файлах (для проверки доступа) и форматирования вывода
+		cmd := app.command(
+			"Checking log file",
+			context.TODO(),
+			"stat", "-L", "-c", "%n|%s|%Y", path,
+		)
 		output, err := cmd.Output()
 		if err != nil {
 			return nil, err
@@ -3256,10 +3484,11 @@ func (app *App) statFiles(paths []string) (map[string]os.FileInfo, error) {
 	replPaths = strings.ReplaceAll(replPaths, ")", "")
 	paths = strings.Split(replPaths, "\n")
 	statArgs := append([]string{"-L", "-c", "%n|%s|%Y"}, paths...)
-	cmd := app.sshExec(context.TODO(), "stat", statArgs...)
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the log files")
-	}
+	cmd := app.command(
+		"Checking log files",
+		context.TODO(),
+		"stat", statArgs...,
+	)
 	output, _ := cmd.Output()
 	results := make(map[string]os.FileInfo)
 	lines := strings.SplitSeq(strings.TrimSpace(string(output)), "\n")
@@ -3297,12 +3526,13 @@ func (app *App) loadFiles(logPath string) {
 	switch logPath {
 	case "descriptor":
 		// Получаем pid, команду и имя файла (#99)
-		cmd := app.sshExec(context.TODO(), "lsof", "-F", "pcn")
+		cmd := app.command(
+			"Loading log file list for process descriptor",
+			context.TODO(),
+			"lsof", "-F", "pcn",
+		)
 		// Подавить вывод ошибок при отсутствиее прав доступа (opendir: Permission denied)
 		cmd.Stderr = nil
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Loading the log files for process descriptor")
-		}
 		output, _ = cmd.Output()
 		// Разбиваем вывод на строки
 		files := strings.Split(strings.TrimSpace(string(output)), "\n")
@@ -3372,10 +3602,11 @@ func (app *App) loadFiles(logPath string) {
 				"-name", "*.pcapng", "-o",
 				"-name", "*.pcapng.gz",
 			}
-			cmd := app.sshExec(context.TODO(), "find", args...)
-			if app.logging {
-				slog.Info(cmd.String(), "action", "Loading the log files from var logs")
-			}
+			cmd := app.command(
+				"Loading log file list",
+				context.TODO(),
+				"find", args...,
+			)
 			output, _ = cmd.Output()
 		} else {
 			// Загрузка системных журналов для Linux: все файлы, которые содержат log в расширение или названии (архивы включительно), а также расширение с цифрой (архивные) и pcap/pcapng
@@ -3392,10 +3623,11 @@ func (app *App) loadFiles(logPath string) {
 				"-name", "*.pcapng", "-o",
 				"-name", "*.pcapng.gz",
 			}
-			cmd := app.sshExec(context.TODO(), "find", args...)
-			if app.logging {
-				slog.Info(cmd.String(), "action", "Loading the log files from var logs")
-			}
+			cmd := app.command(
+				"Loading log file list",
+				context.TODO(),
+				"find", args...,
+			)
 			output, _ = cmd.Output()
 		}
 		// Преобразуем вывод команды в строку и делим на массив строк
@@ -3455,7 +3687,10 @@ func (app *App) loadFiles(logPath string) {
 		}
 	case "customPath":
 		logPath = app.customPath
-		cmd := app.sshExec(context.TODO(), "find", logPath,
+		cmd := app.command(
+			"Loading log file list",
+			context.TODO(),
+			"find", logPath,
 			"-type", "f",
 			"-name", "*.log", "-o",
 			"-name", "*.log.*", "-o",
@@ -3463,10 +3698,8 @@ func (app *App) loadFiles(logPath string) {
 			"-name", "*.pcap", "-o",
 			"-name", "*.pcap.gz", "-o",
 			"-name", "*.pcapng", "-o",
-			"-name", "*.pcapng.gz")
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Loading the log files from custom path")
-		}
+			"-name", "*.pcapng.gz",
+		)
 		output, _ = cmd.Output()
 		files := strings.Split(strings.TrimSpace(string(output)), "\n")
 		if !app.testMode {
@@ -3935,15 +4168,16 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 			}
 			loadedLines = strings.Split(string(decodedOutput), "\n")
 		} else {
-			var cmd *exec.Cmd
+			var cmd *appCommand
 			// Читаем логи в системах UNIX (Linux/Darwin/*BSD)
 			switch {
 			// Читаем файлы в формате ASL (Apple System Log)
 			case strings.HasSuffix(logFullPath, "asl"):
-				cmd = app.sshExec(context.TODO(), "syslog", "-f", logFullPath)
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in asl format")
-				}
+				cmd = app.command(
+					"Reading logs in ASL format",
+					context.TODO(),
+					"syslog", "-f", logFullPath,
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -3957,10 +4191,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// Читаем журналы Packet Capture в формате pcap/pcapng
 			case strings.HasSuffix(logFullPath, "pcap") || strings.HasSuffix(logFullPath, "pcapng"):
-				cmd = app.sshExec(context.TODO(), "tcpdump", "-n", "-r", logFullPath)
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in pcap format")
-				}
+				cmd = app.command(
+					"Reading logs in pcap format",
+					context.TODO(),
+					"tcpdump", "-n", "-r", logFullPath,
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -3974,10 +4209,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// Packet Filter (PF) Firewall (OpenBSD)
 			case strings.HasSuffix(logFullPath, "pflog"):
-				cmd = app.sshExec(context.TODO(), "tcpdump", "-e", "-n", "-r", logFullPath)
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in pflog format")
-				}
+				cmd = app.command(
+					"Reading logs in pflog format",
+					context.TODO(),
+					"tcpdump", "-e", "-n", "-r", logFullPath,
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -4000,7 +4236,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				// Удаляем временный файл после обработки
 				tmpName := tmpFile.Name()
 				defer func() { _ = os.Remove(tmpName) }()
-				cmdUnzip := app.sshExec(context.TODO(), unpacker, "-dc", logFullPath)
+				cmdUnzip := app.command(
+					"Unpacking pcap archive",
+					context.TODO(),
+					unpacker, "-dc", logFullPath,
+				)
 				cmdUnzip.Stdout = tmpFile
 				if err := cmdUnzip.Start(); err != nil && !app.testMode {
 					vError, _ := app.gui.View("logs")
@@ -4023,10 +4263,10 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				}
 				// Создаем команду для tcpdump
 				// Временный файл создается локально, поэтому tcpdump всегда читает его локально
-				cmdTcpdump := exec.Command("tcpdump", "-n", "-r", tmpFile.Name())
-				if app.logging {
-					slog.Info(cmdTcpdump.String(), "action", "Reading logs in pcap format")
-				}
+				cmdTcpdump := app.localCommand(
+					"Reading logs in pcap format",
+					"tcpdump", "-n", "-r", tmpFile.Name(),
+				)
 				tcpdumpOut, err := cmdTcpdump.StdoutPipe()
 				if err != nil && !app.testMode {
 					vError, _ := app.gui.View("logs")
@@ -4064,19 +4304,24 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 			// Читаем архивные логи (unpack + stdout) в формате: gz/xz/bz2
 			case strings.HasSuffix(logFullPath, ".gz") || strings.HasSuffix(logFullPath, ".xz") || strings.HasSuffix(logFullPath, ".bz2"):
 				var unpacker string
+				var archiveFormat string
 				switch {
 				case strings.HasSuffix(logFullPath, ".gz"):
 					unpacker = "gzip"
+					archiveFormat = "gz"
 				case strings.HasSuffix(logFullPath, ".xz"):
 					unpacker = "xz"
+					archiveFormat = "xz"
 				case strings.HasSuffix(logFullPath, ".bz2"):
 					unpacker = "bzip2"
+					archiveFormat = "bz2"
 				}
-				cmdUnzip := app.sshExec(context.TODO(), unpacker, "-dc", logFullPath)
-				cmdTail := app.sshExec(context.TODO(), "tail", "-n", app.logViewCount)
-				if app.logging {
-					slog.Info(cmdUnzip.String(), "action", "Reading the archive log")
-				}
+				cmdUnzip := app.command(
+					"Unpacking archive log in "+archiveFormat+" format",
+					context.TODO(),
+					unpacker, "-dc", logFullPath,
+				)
+				cmdTail := app.command("Reading archive log", context.TODO(), "tail", "-n", app.logViewCount)
 				pipe, err := cmdUnzip.StdoutPipe()
 				if err != nil && !app.testMode {
 					vError, _ := app.gui.View("logs")
@@ -4085,9 +4330,6 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 					return
 				}
 				// Стандартный вывод программы передаем в stdin tail
-				if app.logging {
-					slog.Info(cmdTail.String(), "action", "Reading the archive log")
-				}
 				cmdTail.Stdin = pipe
 				out, err := cmdTail.StdoutPipe()
 				if err != nil && !app.testMode {
@@ -4134,10 +4376,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// Читаем бинарные файлы с помощью last для wtmp, а также utmp (OpenBSD) и utx.log (FreeBSD)
 			case strings.Contains(logFullPath, "wtmp") || strings.Contains(logFullPath, "utmp") || strings.Contains(logFullPath, "utx.log"):
-				cmd = app.sshExec(context.TODO(), "last", "-f", logFullPath)
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in wtmp/utmp/utx format")
-				}
+				cmd = app.command(
+					"Reading logs in wtmp/utmp/utx format",
+					context.TODO(),
+					"last", "-f", logFullPath,
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -4162,10 +4405,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = filteredLines
 			// lastb for btmp
 			case strings.Contains(logFullPath, "btmp"):
-				cmd = app.sshExec(context.TODO(), "lastb", "-f", logFullPath)
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in btmp format")
-				}
+				cmd = app.command(
+					"Reading logs in btmp format",
+					context.TODO(),
+					"lastb", "-f", logFullPath,
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -4187,10 +4431,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = filteredLines
 			// Выводим содержимое из команды lastlog
 			case strings.HasSuffix(logFullPath, "lastlog"):
-				cmd = app.sshExec(context.TODO(), "lastlog")
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in lastlog format")
-				}
+				cmd = app.command(
+					"Reading logs in lastlog format",
+					context.TODO(),
+					"lastlog",
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -4201,10 +4446,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			// lastlogin for FreeBSD
 			case strings.HasSuffix(logFullPath, "lastlogin"):
-				cmd = app.sshExec(context.TODO(), "lastlogin")
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Reading logs in lastlogin format")
-				}
+				cmd = app.command(
+					"Reading logs in lastlogin format",
+					context.TODO(),
+					"lastlogin",
+				)
 				output, err := cmd.Output()
 				if err != nil && !app.testMode {
 					v, _ := app.gui.View("logs")
@@ -4215,10 +4461,11 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 				loadedLines = strings.Split(string(output), "\n")
 			default:
 				if app.sshMode {
-					cmd = app.sshExec(context.TODO(), "tail", "-n", app.logViewCount, logFullPath)
-					if app.logging {
-						slog.Info(cmd.String(), "action", "Reading log file")
-					}
+					cmd = app.command(
+						"Reading remote log file via tail",
+						context.TODO(),
+						"tail", "-n", app.logViewCount, logFullPath,
+					)
 					output, err := cmd.Output()
 					if err != nil && !app.testMode {
 						v, _ := app.gui.View("logs")
@@ -4229,7 +4476,7 @@ func (app *App) loadFileLogs(logName string, newUpdate bool) {
 					loadedLines = strings.Split(string(output), "\n")
 				} else {
 					if app.logging {
-						slog.Info(logFullPath, "action", "Reading log file with io_uring")
+						slog.Info(logFullPath, "action", "Reading log file via io_uring")
 					}
 					maxLines, _ := strconv.Atoi(app.logViewCount)
 					if appendMode {
@@ -4387,19 +4634,33 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Получаем версию для проверки, что система контейнеризации установлена
-	var cmd *exec.Cmd
+	var cmd *appCommand
 	if containerizationSystem == "compose" {
 		// Корректируем формат команды
 		if app.dockerCompose == "docker compose" {
-			cmd = app.sshExec(ctx, "docker", "compose", "version")
+			cmd = app.command(
+				"Checking docker compose plugin installation",
+				ctx,
+				"docker", "compose", "version",
+			)
 		} else {
-			cmd = app.sshExec(ctx, app.dockerCompose, "version")
+			cmd = app.command(
+				"Checking docker compose installation",
+				ctx, app.dockerCompose, "version",
+			)
 		}
+	} else if containerizationSystem == "docker" {
+		cmd = app.command(
+			"Checking "+containerizationSystem+" installation",
+			ctx,
+			containerizationSystem, "--context", app.dockerContext, "version",
+		)
 	} else {
-		cmd = app.sshExec(ctx, containerizationSystem, "version")
-	}
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Check the binary")
+		cmd = app.command(
+			"Checking "+containerizationSystem+" installation",
+			ctx,
+			containerizationSystem, "version",
+		)
 	}
 	version, err := cmd.Output()
 	if err != nil && !app.testMode {
@@ -4412,10 +4673,11 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 		case "kubectl":
 			if strings.Contains(string(version), "Version:") {
 				// Проверяем вывод kubectl, может быть ошибка подключения к кластеру
-				cmd = exec.Command(containerizationSystem, "get", "nodes")
-				if app.logging {
-					slog.Info(cmd.String(), "action", "Check the connect to kubernetes cluster")
-				}
+				cmd = app.command(
+					"Checking connection to kubernetes cluster",
+					ctx,
+					containerizationSystem, "get", "nodes",
+				)
 				output, err := cmd.CombinedOutput()
 				if err != nil {
 					_, _ = fmt.Fprintln(vError, "\033[31mError connection to the Kubernetes cluster\033[0m")
@@ -4448,38 +4710,53 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 	switch containerizationSystem {
 	case "kubectl":
 		// Получаем список подов из k8s
-		cmd = app.sshExec(ctx,
+		cmd = app.command(
+			"Loading kubernetes pod list",
+			ctx,
 			containerizationSystem, "get", "pods", "--context", app.kubernetesContext, app.kubernetesNamespace,
-			"-o", "jsonpath={range .items[*]}{.metadata.uid} {.metadata.name} {.status.phase} {.metadata.namespace}{\"\\n\"}{end}")
+			"-o", "jsonpath={range .items[*]}{.metadata.uid} {.metadata.name} {.status.phase} {.metadata.namespace}{\"\\n\"}{end}",
+		)
 	case "compose":
+		logAction := "Loading docker compose stack list"
 		// Корректируем положение флага context в команде compose (после docker и перед context)
 		if app.dockerCompose == "docker-compose" {
-			cmd = app.sshExec(ctx,
-				app.dockerCompose,
-				"--context", app.dockerContext, "ls", "-a")
+			cmd = app.command(
+				logAction,
+				ctx,
+				app.dockerCompose, "--context", app.dockerContext, "ls", "-a")
 		} else {
-			cmd = app.sshExec(ctx,
-				"docker",
-				"--context", app.dockerContext, "compose", "ls", "-a")
+			cmd = app.command(
+				logAction,
+				ctx,
+				"docker", "--context", app.dockerContext, "compose", "ls", "-a")
 		}
 
 	case "podman":
+		logAction := "Loading podman container list"
 		// #38 Отключаем использование контекста в Podman, если он не задан
 		if app.podmanContext == "" {
-			cmd = app.sshExec(ctx,
+			cmd = app.command(
+				logAction,
+				ctx,
 				containerizationSystem,
 				"ps", "-a",
-				"--format", "{{.ID}} {{.Names}} {{.State}}")
+				"--format", "{{.ID}} {{.Names}} {{.State}}",
+			)
 		} else {
-			cmd = app.sshExec(ctx,
+			cmd = app.command(
+				logAction,
+				ctx,
 				containerizationSystem,
 				"--context", app.podmanContext,
 				"ps", "-a",
-				"--format", "{{.ID}} {{.Names}} {{.State}}")
+				"--format", "{{.ID}} {{.Names}} {{.State}}",
+			)
 		}
 	// Docker case
 	default:
-		cmd = app.sshExec(ctx,
+		cmd = app.command(
+			"Loading docker container list",
+			ctx,
 			containerizationSystem,
 			"--context", app.dockerContext,
 			"ps", "-a",
@@ -4487,9 +4764,6 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 	}
 	// Ожидаем выполнение в течение 2-х секунд
 	cmd.WaitDelay = 2 * time.Second
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the container list")
-	}
 	output, err := cmd.Output()
 	if !app.testMode {
 		if err != nil {
@@ -4827,10 +5101,7 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 	var readFileContainer bool
 	if containerizationSystem == "docker" && !app.dockerStreamLogs && app.dockerContext == "default" {
 		// Получаем путь к журналу контейнера в файловой системе по id с помощью метода docker cli
-		cmd := app.sshExec(ctx, "docker", "inspect", "--format", "{{.LogPath}}", containerId)
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Reading "+containerName+" container logs from file system")
-		}
+		cmd := app.command("Reading "+containerName+" container logs from file system", ctx, "docker", "inspect", "--format", "{{.LogPath}}", containerId)
 		logFilePathBytes, err := cmd.Output()
 		if err != nil && !app.testMode {
 			v, _ := app.gui.View("logs")
@@ -4859,15 +5130,15 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 				}
 			}
 		}
-		// Читаем файл с конца. Для локального файла используем io_uring,
-		// а для удаленного хоста оставляем tail на той стороне SSH.
+		// Читаем файл с конца. Для локального файла используем io_uring или использует tail на стороне SSH
 		var output []byte
 		switch {
 		case app.sshMode:
-			cmd = app.sshExec(ctx, "tail", "-n", app.logViewCount, logFilePath)
-			if app.logging {
-				slog.Info(cmd.String(), "action", "Reading "+containerName+" container logs from file system")
-			}
+			cmd = app.command(
+				"Reading "+containerName+" container logs from file system",
+				ctx,
+				"tail", "-n", app.logViewCount, logFilePath,
+			)
 			output, err = cmd.Output()
 		case appendMode:
 			if app.logging {
@@ -4994,7 +5265,8 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 				containerId = parts[0]
 			}
 		}
-		var cmd *exec.Cmd
+		var cmd *appCommand
+		logAction := "Reading " + containerName + " container logs"
 		switch containerizationSystem {
 		case "kubectl":
 			// Собираем timezone с учетом смещения UTC
@@ -5025,7 +5297,11 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 				args = append(args, "--previous")
 			}
 			args = append(args, containerId)
-			cmd = app.sshExec(ctx, args[0], args[1:]...)
+			cmd = app.command(
+				logAction,
+				ctx,
+				args[0], args[1:]...,
+			)
 		case "compose":
 			// Сначала получаем список контейнеров в стеке Compose
 			if newUpdate {
@@ -5037,46 +5313,62 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 			if app.dockerCompose == "docker compose" {
 				switch {
 				case app.sinceDateFilterMode && app.untilDateFilterMode:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						"docker", "--context", app.dockerContext, "compose", "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--since", sinceTimestamp,
 						"--until", untilTimestamp,
 						"--tail", app.logViewCount)
 				case app.sinceDateFilterMode && !app.untilDateFilterMode:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						"docker", "--context", app.dockerContext, "compose", "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--since", sinceTimestamp,
 						"--tail", app.logViewCount)
 				case !app.sinceDateFilterMode && app.untilDateFilterMode:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						"docker", "--context", app.dockerContext, "compose", "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--until", untilTimestamp,
 						"--tail", app.logViewCount)
 				default:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						"docker", "--context", app.dockerContext, "compose", "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--tail", app.logViewCount)
 				}
 			} else {
 				switch {
 				case app.sinceDateFilterMode && app.untilDateFilterMode:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						app.dockerCompose, "--context", app.dockerContext, "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--since", sinceTimestamp,
 						"--until", untilTimestamp,
 						"--tail", app.logViewCount)
 				case app.sinceDateFilterMode && !app.untilDateFilterMode:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						app.dockerCompose, "--context", app.dockerContext, "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--since", sinceTimestamp,
 						"--tail", app.logViewCount)
 				case !app.sinceDateFilterMode && app.untilDateFilterMode:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						app.dockerCompose, "--context", app.dockerContext, "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--until", untilTimestamp,
 						"--tail", app.logViewCount)
 				default:
-					cmd = app.sshExec(ctx,
+					cmd = app.command(
+						logAction,
+						ctx,
 						app.dockerCompose, "--context", app.dockerContext, "--project-name", containerId, "logs", "--timestamps", "--no-color",
 						"--tail", app.logViewCount)
 				}
@@ -5117,10 +5409,11 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 				)
 			}
 			// Формируем команду: containerizationSystem cmdOptions containerId
-			cmd = app.sshExec(ctx, containerizationSystem, append(cmdOptions, containerId)...)
-		}
-		if app.logging {
-			slog.Info(cmd.String(), "action", "Reading "+containerName+" container logs")
+			cmd = app.command(
+				logAction,
+				ctx,
+				containerizationSystem, append(cmdOptions, containerId)...,
+			)
 		}
 		// Ожидаем выполнение в течение 2-х секунд
 		cmd.WaitDelay = 2 * time.Second
@@ -5365,22 +5658,26 @@ func (app *App) loadDockerLogs(containerName string, newUpdate bool) {
 
 // Функция для получения массива из названия контейнеров в заданном проекте Compose
 func (app *App) getContainersFromCompose(projectName string) []string {
-	var cmd *exec.Cmd
+	var cmd *appCommand
+	logAction := "Loading docker compose stack list"
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if app.dockerCompose == "docker-compose" {
-		cmd = app.sshExec(ctx,
+		cmd = app.command(
+			logAction,
+			ctx,
 			app.dockerCompose,
-			"--context", app.dockerContext, "--project-name", projectName, "ps", "-a", "--services")
+			"--context", app.dockerContext, "--project-name", projectName, "ps", "-a", "--services",
+		)
 	} else {
-		cmd = app.sshExec(ctx,
+		cmd = app.command(
+			logAction,
+			ctx,
 			"docker",
-			"--context", app.dockerContext, "compose", "--project-name", projectName, "ps", "-a", "--services")
+			"--context", app.dockerContext, "compose", "--project-name", projectName, "ps", "-a", "--services",
+		)
 	}
 	cmd.WaitDelay = 2 * time.Second
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the compose stacks")
-	}
 	output, err := cmd.Output()
 	if err == nil {
 		containerNameArr := strings.Split(strings.TrimSpace(string(output)), "\n")
@@ -5634,11 +5931,11 @@ func (app *App) renderStatus(v *gocui.View) {
 			" \033[2m·\033[0m\033[1m Date\033[0m %s"+
 			" \033[2m·\033[0m\033[1m Priority\033[0m %s"+
 			" \033[2m·\033[0m\033[1m Boot\033[0m %s\n",
-		statusBool(app.autoScroll),
+		statusString(statusBool(app.autoScroll)),
 		lines,
 		app.logUpdateSeconds,
-		statusBool(!app.colorModeDisable),
-		statusBool(app.ignoreCaseFilter),
+		statusString(statusBool(!app.colorModeDisable)),
+		statusString(statusBool(app.ignoreCaseFilter)),
 		statusString(app.filterByDateStatus),
 		statusString(app.priorityLabel()),
 		statusString(app.filterByBootStatus),
@@ -5656,7 +5953,7 @@ func (app *App) renderStatus(v *gocui.View) {
 		statusString(app.sshStatus),
 		statusString(app.dockerContext),
 		statusString(app.dockerStreamLogsStatus),
-		statusBool(app.timestampDocker),
+		statusString(statusBool(app.timestampDocker)),
 		statusString(app.kubernetesContext),
 		statusString(app.kubernetesNamespaceStatus),
 		statusString(app.kubernetesPreviousPods),
@@ -5670,12 +5967,12 @@ func (app *App) renderStatus(v *gocui.View) {
 	_, _ = fmt.Fprintln(v, line+strings.Repeat(" ", padding)+"\033[2m"+help+"\033[0m")
 }
 
-// Функция для форматирования булевых значений в статусе
+// Функция для форматирования булевых значений в статусе (true -> on или false -> off)
 func statusBool(value bool) string {
 	if value {
-		return "\033[32mon\033[0m"
+		return "on"
 	}
-	return "\033[33moff\033[0m"
+	return "off"
 }
 
 // Функция для округления тысячных значений в статусе
@@ -5691,19 +5988,19 @@ func statusString(value string) string {
 	switch value {
 	case "":
 		return "\033[2m—\033[0m"
-	case "true":
-		return "\033[32m" + "on" + "\033[0m" // Green
-	case "false":
-		return "\033[33m" + "off" + "\033[0m" // Yellow
+	case "true", "on":
+		return "\033[32m" + "on" + "\033[0m" // Green (true -> on)
+	case "false", "off":
+		return "\033[2m" + "off" + "\033[0m" // Grey (false -> off)
 	case "since", "until", "since & until":
-		return "\033[32m" + value + "\033[0m" // Green
+		return "\033[32m" + value + "\033[0m" // Green (date)
 	case "stream", "current", "all", "default", "debug", "Verbose":
-		return "\033[2m" + value + "\033[0m" // Grey
-	case "info", "notice", "Information":
+		return "\033[2m" + value + "\033[0m" // Grey (dafault values)
+	case "stdout", "info", "notice", "Information":
 		return "\033[34m" + value + "\033[0m" // Blue
 	case "warning", "warn", "previous", "json", "Warning":
 		return "\033[33m" + value + "\033[0m" // Yellow
-	case "err", "crit", "alert", "emerg", "Error", "Critical":
+	case "stderr", "err", "crit", "alert", "emerg", "Error", "Critical":
 		return "\033[31m" + value + "\033[0m" // Red
 	default:
 		return "\033[33m" + value + "\033[0m" // Yellow
@@ -9751,7 +10048,7 @@ func (app *App) getSelectedLine(g *gocui.Gui, v *gocui.View) error {
 			app.sshOptions = strings.Split(line, " ")
 			app.sshStatus = app.sshOptions[0]
 			// Определяем удаленную ОС
-			getOS, err := remoteGetOS(app.sshOptions)
+			getOS, err := app.remoteGetOS()
 			if err != nil {
 				app.sshMode = false
 				app.sshStatus = "false"
@@ -9871,10 +10168,7 @@ func (app *App) nextViewManager(g *gocui.Gui, v *gocui.View, views []string) err
 func (app *App) getDockerContext() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := app.sshExec(ctx, "docker", "context", "ls", "-q")
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the docker context list")
-	}
+	cmd := app.command("Loading docker context list", ctx, "docker", "context", "ls", "-q")
 	context, err := cmd.Output()
 	if err == nil {
 		strCtx := string(context)
@@ -9887,10 +10181,11 @@ func (app *App) getDockerContext() []string {
 func (app *App) getKubernetesContext() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := app.sshExec(ctx, "kubectl", "config", "get-contexts", "-o", "name")
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the kubernetes context list")
-	}
+	cmd := app.command(
+		"Loading kubernetes context list",
+		ctx,
+		"kubectl", "config", "get-contexts", "-o", "name",
+	)
 	context, err := cmd.Output()
 	if err == nil {
 		strCtx := string(context)
@@ -9903,10 +10198,11 @@ func (app *App) getKubernetesContext() []string {
 func (app *App) getKubernetesNamespace() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := app.sshExec(ctx, "kubectl", "get", "namespace", "-o", "name")
-	if app.logging {
-		slog.Info(cmd.String(), "action", "Loading the kubernetes namespace list")
-	}
+	cmd := app.command(
+		"Loading kubernetes namespace list",
+		ctx,
+		"kubectl", "get", "namespace", "-o", "name",
+	)
 	namespace, err := cmd.Output()
 	if err == nil {
 		strNs := string(namespace)
