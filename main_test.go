@@ -786,6 +786,9 @@ func TestCommandRegexFilter(t *testing.T) {
 }
 
 func TestMainInterface(t *testing.T) {
+	if fi, _ := os.Stdout.Stat(); fi.Mode()&os.ModeCharDevice == 0 {
+		t.Skip("skip: stdout is not a terminal")
+	}
 	go runGoCui(true)
 	time.Sleep(3 * time.Second)
 }
