@@ -1969,12 +1969,14 @@ func runGoCui(mock bool) {
 		f, err := os.Open(dir)
 		if err != nil {
 			app.dockerStreamLogsStatus = app.dockerStreamMode
+			app.dockerStreamLogs = true
 		} else {
 			// Пробуем прочитать имя первого элемента (проверить список файлов/директорий)
 			_, err = f.Readdirnames(1)
 			_ = f.Close()
 			if err != nil {
 				app.dockerStreamLogsStatus = app.dockerStreamMode
+				app.dockerStreamLogs = true
 			} else {
 				app.dockerStreamLogsStatus = "json"
 			}
@@ -4647,6 +4649,12 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 				ctx, app.dockerCompose, "version",
 			)
 		}
+	} else if containerizationSystem == "docker" {
+		cmd = app.command(
+			"Checking "+containerizationSystem+" installation",
+			ctx,
+			containerizationSystem, "--context", app.dockerContext, "version",
+		)
 	} else {
 		cmd = app.command(
 			"Checking "+containerizationSystem+" installation",
@@ -5923,11 +5931,11 @@ func (app *App) renderStatus(v *gocui.View) {
 			" \033[2m·\033[0m\033[1m Date\033[0m %s"+
 			" \033[2m·\033[0m\033[1m Priority\033[0m %s"+
 			" \033[2m·\033[0m\033[1m Boot\033[0m %s\n",
-		statusBool(app.autoScroll),
+		statusString(statusBool(app.autoScroll)),
 		lines,
 		app.logUpdateSeconds,
-		statusBool(!app.colorModeDisable),
-		statusBool(app.ignoreCaseFilter),
+		statusString(statusBool(!app.colorModeDisable)),
+		statusString(statusBool(app.ignoreCaseFilter)),
 		statusString(app.filterByDateStatus),
 		statusString(app.priorityLabel()),
 		statusString(app.filterByBootStatus),
@@ -5945,7 +5953,7 @@ func (app *App) renderStatus(v *gocui.View) {
 		statusString(app.sshStatus),
 		statusString(app.dockerContext),
 		statusString(app.dockerStreamLogsStatus),
-		statusBool(app.timestampDocker),
+		statusString(statusBool(app.timestampDocker)),
 		statusString(app.kubernetesContext),
 		statusString(app.kubernetesNamespaceStatus),
 		statusString(app.kubernetesPreviousPods),
@@ -5959,12 +5967,12 @@ func (app *App) renderStatus(v *gocui.View) {
 	_, _ = fmt.Fprintln(v, line+strings.Repeat(" ", padding)+"\033[2m"+help+"\033[0m")
 }
 
-// Функция для форматирования булевых значений в статусе
+// Функция для форматирования булевых значений в статусе (true -> on или false -> off)
 func statusBool(value bool) string {
 	if value {
-		return "\033[32mon\033[0m"
+		return "on"
 	}
-	return "\033[33moff\033[0m"
+	return "off"
 }
 
 // Функция для округления тысячных значений в статусе
@@ -5980,19 +5988,19 @@ func statusString(value string) string {
 	switch value {
 	case "":
 		return "\033[2m—\033[0m"
-	case "true":
-		return "\033[32m" + "on" + "\033[0m" // Green
-	case "false":
-		return "\033[33m" + "off" + "\033[0m" // Yellow
+	case "true", "on":
+		return "\033[32m" + "on" + "\033[0m" // Green (true -> on)
+	case "false", "off":
+		return "\033[2m" + "off" + "\033[0m" // Grey (false -> off)
 	case "since", "until", "since & until":
-		return "\033[32m" + value + "\033[0m" // Green
+		return "\033[32m" + value + "\033[0m" // Green (date)
 	case "stream", "current", "all", "default", "debug", "Verbose":
-		return "\033[2m" + value + "\033[0m" // Grey
-	case "info", "notice", "Information":
+		return "\033[2m" + value + "\033[0m" // Grey (dafault values)
+	case "stdout", "info", "notice", "Information":
 		return "\033[34m" + value + "\033[0m" // Blue
 	case "warning", "warn", "previous", "json", "Warning":
 		return "\033[33m" + value + "\033[0m" // Yellow
-	case "err", "crit", "alert", "emerg", "Error", "Critical":
+	case "stderr", "err", "crit", "alert", "emerg", "Error", "Critical":
 		return "\033[31m" + value + "\033[0m" // Red
 	default:
 		return "\033[33m" + value + "\033[0m" // Yellow

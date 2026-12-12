@@ -2317,8 +2317,8 @@ func TestStatusBool(t *testing.T) {
 		value bool
 		want  string
 	}{
-		{"on", true, "\033[32mon\033[0m"},
-		{"off", false, "\033[33moff\033[0m"},
+		{"on", true, "on"},
+		{"off", false, "off"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2363,8 +2363,10 @@ func TestStatusString(t *testing.T) {
 	}{
 		{"", "\033[2m—\033[0m"},
 		{"true", "\033[32mon\033[0m"},
-		{"false", "\033[33moff\033[0m"},
-		{"stream", "\033[32mstream\033[0m"},
+		{"false", "\033[2moff\033[0m"},
+		{"on", "\033[32mon\033[0m"},
+		{"off", "\033[2moff\033[0m"},
+		{"stream", "\033[2mstream\033[0m"},
 		{"json", "\033[33mjson\033[0m"},
 		{"all", "\033[2mall\033[0m"},
 		{"default", "\033[2mdefault\033[0m"},
@@ -2384,7 +2386,7 @@ func TestStatusString(t *testing.T) {
 		{"since", "\033[32msince\033[0m"},
 		{"until", "\033[32muntil\033[0m"},
 		{"since & until", "\033[32msince & until\033[0m"},
-		{"current", "\033[32mcurrent\033[0m"},
+		{"current", "\033[2mcurrent\033[0m"},
 		{"previous", "\033[33mprevious\033[0m"},
 	}
 	for _, tt := range tests {
