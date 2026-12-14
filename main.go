@@ -1080,9 +1080,10 @@ var (
 
 // Ошибки
 var (
-	ErrConfigNotFound = errors.New("configuration file not found")
-	ErrYamlSyntax     = errors.New("error yaml syntax in config file")
-	ErrInvalidStat    = errors.New("invalid stat output")
+	ErrConfigNotFound   = errors.New("configuration file not found")
+	ErrYamlSyntax       = errors.New("error yaml syntax in config file")
+	ErrInvalidStat      = errors.New("invalid stat output")
+	ErrPriorityNotFound = errors.New("invalid priority")
 )
 
 // Статический массив ANSI цветов для покраски названий стеков в docker compose
@@ -1331,7 +1332,7 @@ func (c *appCommand) logExec() {
 	}
 	// Для ssh дополнительно фиксируем фактическую локальную команду, чтобы ее можно было повторить вместе с параметрами подключения
 	if c.remote {
-		attrs = append(attrs, "ssh", formatCommandLine(c.Cmd.Args, runtime.GOOS != "windows"))
+		attrs = append(attrs, "ssh", formatCommandLine(c.Args, runtime.GOOS != "windows"))
 	}
 	slog.Info("exec", attrs...)
 }
@@ -1423,8 +1424,8 @@ func (c *appCommand) logResult(err error, output []byte) {
 		"action", c.action,
 		"command", c.command,
 	}
-	if c.Cmd.ProcessState != nil {
-		attrs = append(attrs, "exitCode", c.Cmd.ProcessState.ExitCode())
+	if c.ProcessState != nil {
+		attrs = append(attrs, "exitCode", c.ProcessState.ExitCode())
 	}
 	if err != nil {
 		attrs = append(attrs, "error", err)
@@ -4635,7 +4636,8 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 	defer cancel()
 	// Получаем версию для проверки, что система контейнеризации установлена
 	var cmd *appCommand
-	if containerizationSystem == "compose" {
+	switch containerizationSystem {
+	case "compose":
 		// Корректируем формат команды
 		if app.dockerCompose == "docker compose" {
 			cmd = app.command(
@@ -4649,13 +4651,13 @@ func (app *App) loadDockerContainer(containerizationSystem string) {
 				ctx, app.dockerCompose, "version",
 			)
 		}
-	} else if containerizationSystem == "docker" {
+	case "docker":
 		cmd = app.command(
 			"Checking "+containerizationSystem+" installation",
 			ctx,
 			containerizationSystem, "--context", app.dockerContext, "version",
 		)
-	} else {
+	default:
 		cmd = app.command(
 			"Checking "+containerizationSystem+" installation",
 			ctx,
@@ -6066,7 +6068,7 @@ func resolveJournalPriority(flagPassed bool, flagValue, configValue string) (str
 		if !flagPassed {
 			return "debug", nil
 		}
-		return "", fmt.Errorf("priority %q not found", value)
+		return "", fmt.Errorf("priority %q not found: %w", value, ErrPriorityNotFound)
 	}
 	return priority, nil
 }

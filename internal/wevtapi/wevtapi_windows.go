@@ -4,6 +4,7 @@ package wevtapi
 
 import (
 	"encoding/xml"
+	"errors"
 	"runtime"
 	"slices"
 	"strconv"
@@ -94,10 +95,10 @@ func ListChannels() ([]Channel, error) {
 			uintptr(unsafe.Pointer(&used)),
 		)
 		if ok == 0 {
-			if callErr == errorNoMoreItems {
+			if errors.Is(callErr, errorNoMoreItems) {
 				break
 			}
-			if callErr == errorInsufficientBuffer && used > uint32(len(buffer)) {
+			if errors.Is(callErr, errorInsufficientBuffer) && used > uint32(len(buffer)) {
 				buffer = make([]uint16, used)
 				continue
 			}
@@ -163,11 +164,12 @@ func buildWinEventQuery(minLevel, maxLevel int, since string) string {
 	}
 	var levelFilter string
 	if maxLevel > 0 {
-		if minLevel > 0 && minLevel == maxLevel {
+		switch {
+		case minLevel > 0 && minLevel == maxLevel:
 			levelFilter = "Level = " + strconv.Itoa(minLevel)
-		} else if minLevel > 0 {
+		case minLevel > 0:
 			levelFilter = "Level >= " + strconv.Itoa(minLevel) + " and Level <= " + strconv.Itoa(maxLevel)
-		} else {
+		default:
 			levelFilter = "Level <= " + strconv.Itoa(maxLevel)
 		}
 	}
@@ -236,7 +238,7 @@ func ReadChannel(channel string, limit, minLevel, maxLevel int, since string) ([
 			uintptr(unsafe.Pointer(&returned)),
 		)
 		if ok == 0 {
-			if nextErr == errorNoMoreItems || nextErr == syscall.Errno(0) {
+			if errors.Is(nextErr, errorNoMoreItems) || errors.Is(nextErr, syscall.Errno(0)) {
 				break
 			}
 			return nil, nextErr
@@ -244,7 +246,7 @@ func ReadChannel(channel string, limit, minLevel, maxLevel int, since string) ([
 		if returned == 0 {
 			break
 		}
-		for i := 0; i < int(returned); i++ {
+		for i := range int(returned) {
 			eventHandle := eventHandles[i]
 			event, eventErr := readEvent(eventHandle, publishers, levels)
 			closeHandle(eventHandle)
@@ -326,7 +328,7 @@ func renderEvent(eventHandle uintptr) ([]byte, error) {
 			value := unsafe.Slice((*uint16)(unsafe.Pointer(&buffer[0])), int(used)/2)
 			return []byte(syscall.UTF16ToString(value)), nil
 		}
-		if callErr == errorInsufficientBuffer && used > uint32(len(buffer)) {
+		if errors.Is(callErr, errorInsufficientBuffer) && used > uint32(len(buffer)) {
 			buffer = make([]byte, used)
 			continue
 		}
@@ -357,7 +359,7 @@ func formatMessage(publisher, eventHandle uintptr, flag uint32) string {
 			}
 			return strings.TrimSpace(syscall.UTF16ToString(buffer[:used]))
 		}
-		if callErr == errorInsufficientBuffer && used > uint32(len(buffer)) {
+		if errors.Is(callErr, errorInsufficientBuffer) && used > uint32(len(buffer)) {
 			buffer = make([]uint16, used)
 			continue
 		}
