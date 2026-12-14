@@ -78,19 +78,24 @@ tasks:
     cmds:
       - go install github.com/mfridman/tparse@latest
 
-  test:
-    desc: Show and select tests
+  test-list:
+    desc: Get test list
+    cmds:
+      - go test -list . ./... | grep '^Test'
+
+  test-fzf:
+    desc: Show list and run selected tests
     vars:
       TESTS_LIST:
-        sh: go test -list . ./... | grep '^Test' | fzf -m --reverse || true
+        sh: task test-list | fzf -m --reverse || true
       TESTS_LINE: '{{.TESTS_LIST | trim | replace "\n" "|"}}'
     cmds:
       - |
         {{if .TESTS_LINE}}
-          task test-case CASE="{{.TESTS_LINE}}"
+          task test-run CASE="{{.TESTS_LINE}}"
         {{end}}
 
-  test-case:
+  test-run:
     desc: Run selected tests
     cmds:
       - go test -v -cover -json -run "^({{.CASE}})$" ./... | tparse -all -trimpath auto
@@ -124,15 +129,48 @@ tasks:
     cmds:
       - golangci-lint run ./...
 
-  lint-list:
-    desc: Get list available linters
-    cmds:
-      - golangci-lint linters
-
   lint-fix:
     desc: Run auto-fix linters
     cmds:
       - golangci-lint run --fix ./...
+
+  lint-list:
+    desc: Get list all available linters
+    cmds:
+      - golangci-lint linters
+
+  lint-fzf:
+    desc: Show list and check selected linters
+    cmds:
+      - |
+        LINTERS=$(task --silent lint-list | grep -E '^[a-z0-9_-]+:' | fzf -m --reverse \
+          --delimiter=':' \
+          --with-nth=1 \
+          --preview='echo {2..}' \
+          --preview-window='right:50%:wrap' | cut -d':' -f1 | tr '\n' ',' | sed 's/,$//')
+        if [ -n "$LINTERS" ]; then
+          task lint-run -- "$LINTERS"
+        fi
+
+  lint-run:
+    desc: Run custom linters
+    cmds:
+      - golangci-lint run --no-config --enable-only={{.CLI_ARGS}} ./...
+
+  gocrit:
+    desc: Go bugs check from golangci
+    cmds:
+      - golangci-lint run --no-config --enable-only=gocritic ./...
+
+  gosec:
+    desc: Go security check from golangci
+    cmds:
+      - golangci-lint run --no-config --enable-only=gosec ./...
+
+  lint-all:
+    desc: Run all linters check
+    cmds:
+      - golangci-lint run --no-config --default=all ./...
 
   # Release
 
@@ -293,7 +331,6 @@ tasks:
       TAG: '{{.TAG | default "latest"}}'
     cmds:
       - docker compose up
-      # - docker attach lazyjournal
 
   docker-down:
     desc: Stop compose service
@@ -366,6 +403,6 @@ tasks:
       - go install github.com/santhosh-tekuri/jsonschema/cmd/jv@latest
 
   config-check:
-    desc: Configuration validation using schema
+    desc: Configuration schema validation 
     cmds:
       - jv config.schema.json config.yml
