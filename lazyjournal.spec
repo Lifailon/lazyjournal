@@ -1,3 +1,5 @@
+%global debug_package %{nil}
+
 Name:           lazyjournal
 Version:        0.8.9
 Release:        1%{?dist}
