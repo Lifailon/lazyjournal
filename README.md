@@ -30,7 +30,8 @@ Choose your preferred installation method:
 
 [Go](#go) · 
 [Unix-like](#unix-like) · 
-[APT](#apt-debian--ubuntu) · 
+[APT](#apt-ubuntu--debian) · 
+[DNF](#dnf-fedora--rhel) · 
 [Homebrew](#homebrew-macos--linux) · 
 [Conda](#conda-cross-platform) · 
 [Arch Linux](#arch-linux) · 
@@ -67,7 +68,7 @@ You can try it out on the [Killercoda](https://killercoda.com/lazyjournal/scenar
 - Podman logs without a running daemon or socket.
 - Kubernetes pod logs (requires a configured `kubeconfig`).
 - [K3s](https://github.com/k3s-io/k3s) pod and container logs from the file system on any node, including workers.
-- Search and analyze logs from remote hosts in a single interface using [rsyslog](https://www.rsyslog.com).
+- Search and analyze logs from remote hosts in a single interface using [Rsyslog](https://www.rsyslog.com).
 - Remote access over SSH.
 - Switch Docker and Kubernetes contexts and namespaces in the interface.
 
@@ -128,7 +129,7 @@ curl -sSL https://raw.githubusercontent.com/Lifailon/lazyjournal/main/scripts/in
 
 This command runs a script that downloads the latest binary for your operating system and architecture from the GitHub releases page into the current user's home directory, placing it in `~/.local/bin/lazyjournal` (the default location for user executables), downloads the default configuration file to `~/.config/lazyjournal/config.yml`, and grants execute permissions to the binary.
 
-### APT (Debian / Ubuntu)
+### APT (Ubuntu / Debian)
 
 The `lazyjournal` package is now officially available in the [Debian repositories](https://tracker.debian.org/pkg/lazyjournal) (testing and unstable), so install it with:
 
@@ -153,6 +154,16 @@ Or download the `deb` package from the GitHub releases page for installation on 
 ```bash
 curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$(dpkg --print-architecture).deb -o ./lazyjournal.deb
 sudo apt install -y ./lazyjournal.deb && rm ./lazyjournal.deb
+```
+
+### DNF (Fedora / RHEL)
+
+Download the `rpm` package from the GitHub releases page for installation on any RHEL-based system (Fedora, AlmaLinux, Rocky Linux, Oracle Linux, etc.):
+
+```bash
+ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$ARCH.rpm -o ./lazyjournal.rpm
+sudo dnf install -y ./lazyjournal.rpm && rm ./lazyjournal.rpm
 ```
 
 ### Homebrew (macOS / Linux)
