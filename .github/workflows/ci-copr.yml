@@ -1,19 +1,15 @@
-name: "[CI] Build SRPM and push to Fedora Copr"
+name: "[CI] Build and publish to Fedora Copr"
 
 on:
   workflow_dispatch:
     inputs:
       Version:
-        description: 'Version (by default value from tag or spec)'
+        description: 'Version (empty = latest GitHub release)'
         required: false
         default: ''
-      Push:
-        description: 'Publish to Copr'
-        default: false
-        type: boolean
-  # push:
-  #   tags:
-  #     - '*'
+  push:
+    tags:
+      - '*'
 
 permissions:
   contents: read
@@ -29,16 +25,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.27.0
-
-      - name: Install rpmbuild and copr-cli
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm
-          pip install --break-system-packages copr-cli
+      - name: Install copr-cli
+        run: pip install --break-system-packages copr-cli
 
       - name: Resolve version
         env:
@@ -59,39 +47,29 @@ jobs:
             fi
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Version: $VERSION"
           sed -i -E "s/^Version:.*/Version:        $VERSION/" lazyjournal.spec
-          grep '^Version:' lazyjournal.spec
+          sed -i "s/@@VERSION@@/$VERSION/g" scripts/copr-build-srpm.sh
 
-      - name: Download sources and build vendor tarball
-        run: |
-          curl -sSL "https://github.com/Lifailon/lazyjournal/archive/refs/tags/${VERSION}.tar.gz" -o "lazyjournal-${VERSION}.tar.gz"
-          go mod vendor
-          tar -czf "lazyjournal-${VERSION}-vendor.tar.gz" vendor
-          ls -lh lazyjournal-${VERSION}*.tar.gz
-
-      - name: Build SRPM
-        run: |
-          mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-          cp lazyjournal.spec rpmbuild/SPECS/
-          cp "lazyjournal-${VERSION}.tar.gz" "rpmbuild/SOURCES/${VERSION}.tar.gz"
-          cp "lazyjournal-${VERSION}-vendor.tar.gz" rpmbuild/SOURCES/
-          rpmbuild -bs rpmbuild/SPECS/lazyjournal.spec --define "_topdir $PWD/rpmbuild"
-          ls -lh rpmbuild/SRPMS/
-
-      - name: Upload SRPM package
-        uses: actions/upload-artifact@v7
-        with:
-          name: srpm-package
-          path: rpmbuild/SRPMS/*.src.rpm
-          if-no-files-found: error
-
-      - name: Publish to Copr
-        if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' }}
+      - name: Configure custom Copr package source
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
         run: |
           mkdir -p ~/.config
           printf '%s' "$COPR_CONFIG" > ~/.config/copr
           chmod 600 ~/.config/copr
-          copr-cli build "$COPR_PROJECT" rpmbuild/SRPMS/*.src.rpm
+
+          ARGS=(
+            "$COPR_PROJECT"
+            --name lazyjournal
+            --script scripts/copr-build-srpm.sh
+            --script-builddeps "git golang tar gzip"
+            --script-chroot fedora-rawhide-x86_64
+          )
+
+          copr-cli add-package-custom "${ARGS[@]}" || copr-cli edit-package-custom "${ARGS[@]}"
+
+      - name: Build package in Copr
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+        run: |
+          copr-cli build-package "$COPR_PROJECT" --name lazyjournal

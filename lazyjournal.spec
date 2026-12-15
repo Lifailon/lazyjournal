@@ -4,7 +4,7 @@ Release:        1%{?dist}
 Summary:        TUI for searching and viewing logs from journald, auditd, the file system, Docker and Podman containers, Compose stacks, and Kubernetes pods
 License:        MIT
 URL:            https://github.com/Lifailon/lazyjournal
-Source0:        https://github.com/Lifailon/lazyjournal/archive/refs/tags/%{version}.tar.gz
+Source0:        lazyjournal-%{version}.tar.gz
 Source1:        lazyjournal-%{version}-vendor.tar.gz
 
 BuildRequires:  golang
@@ -13,7 +13,7 @@ BuildRequires:  golang
 %{summary}.
 
 %prep
-%setup -q
+%setup -q -n lazyjournal-%{version}
 tar -xzf %{SOURCE1}
 
 %build
