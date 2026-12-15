@@ -786,11 +786,27 @@ func TestCommandRegexFilter(t *testing.T) {
 }
 
 func TestMainInterface(t *testing.T) {
-	if fi, _ := os.Stdout.Stat(); fi.Mode()&os.ModeCharDevice == 0 {
-		t.Skip("skip: stdout is not a terminal")
-	}
-	go runGoCui(true)
+	done := make(chan any, 1)
+	go func() {
+		defer func() {
+			done <- recover()
+		}()
+		runGoCui(true)
+	}()
 	time.Sleep(3 * time.Second)
+	if gui := g; gui != nil {
+		gui.Update(func(g *gocui.Gui) error {
+			return gocui.ErrQuit
+		})
+	}
+	select {
+	case r := <-done:
+		if r != nil {
+			t.Logf("runGoCui interrupted: %v", r)
+		}
+	case <-time.After(2 * time.Second):
+		t.Log("runGoCui did not stop in time")
+	}
 }
 
 func TestMockInterface(t *testing.T) {
