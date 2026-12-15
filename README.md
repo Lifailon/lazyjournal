@@ -22,61 +22,74 @@
 
 Terminal user interface for searching and viewing logs from `journald`, `auditd`, the file system, Docker and Podman containers, Compose stacks, and Kubernetes pods. It supports log highlighting and several filtering modes.
 
-Written in Go with the [awesome-gocui](https://github.com/awesome-gocui/gocui) library (a fork of [gocui](https://github.com/jroimartin/gocui)). Inspired by [lazydocker](https://github.com/jesseduffield/lazydocker) and [lazygit](https://github.com/jesseduffield/lazygit).
+Written in Go with the [awesome-gocui](https://github.com/awesome-gocui/gocui) library (a fork of [gocui](https://github.com/jroimartin/gocui)). Inspired by [lazydocker](https://github.com/jesseduffield/lazydocker) and [lazygit](https://github.com/jesseduffield/lazygit) ❤️
+
+---
 
 Choose your preferred installation method:
 
-[Go](#go) • 
-[Unix-like](#unix-like) • 
-[APT](#apt-debian--ubuntu) • 
-[Homebrew](#homebrew-macos--linux) ·
-[Conda](#conda-cross-platform) • 
-[Arch Linux](#arch-linux) • 
-[Nix](#temporary-shell-nix) • 
-[Docker](#docker-debian-based) • 
+[Go](#go) · 
+[Unix-like](#unix-like) · 
+[APT](#apt-debian--ubuntu) · 
+[Homebrew](#homebrew-macos--linux) · 
+[Conda](#conda-cross-platform) · 
+[Arch Linux](#arch-linux) · 
+[Nix](#nix) · 
+[Docker](#docker-debian-based) · 
 [Windows](#windows)
-
-![Regex filtering](/img/fuzzy.png)
 
 </div>
 
-> [!NOTE]
-> You can try it out on the [Killercoda](https://killercoda.com/lazyjournal/scenario/playground) playground.
+## Demo
+
+You can try it out on the [Killercoda](https://killercoda.com/lazyjournal/scenario/playground) playground 🚀
+
+![demo](/img/demo.png)
 
 ## Features
 
-- Zero-config setup — one executable, no dependencies required.
+- Simple installation — just download and run a single executable.
 - Optional web interface when running in a Docker container.
 - Centralized search across all log sources with a single filter.
-- Streaming output of new events, similar to `tail -f`.
+- Streaming output of new events, similar to `tail`.
 - List of all `systemd` units (including disabled ones) with their current state.
 - All system and user journals via `journalctl` (the tool for reading [journald](https://github.com/systemd/systemd/tree/main/src/journal) logs).
 - List of system boots for kernel log output.
 - Audit rules from `auditd`, filterable by key and viewable in `interpret` format.
-- File system logs such as Apache, Nginx, `syslog`, `messages`, and other files in `/var/log`.
-- All log files used by running processes (file descriptors), as well as custom paths.
-- Archived logs rotated with `gz`, `xz`, and `bz2`, and Packet Capture files (`pcap`).
+- Low-level log file reading using `io_uring`, with a fallback on unsupported systems (see PR [#75](https://github.com/Lifailon/lazyjournal/pull/75)).
+- Logs from Apache, Nginx, `syslog`, `messages`, and other files in `/var/log` or custom paths.
+- Tracking open log files used by running processes via file descriptors.
+- Archived logs rotated with `gz`, `xz`, and `bz2`, as well as packet capture files (`pcap`).
 - Apple System Logs (`asl`).
-- Windows Event Logs via PowerShell and `wevtutil`, as well as application logs from the Windows file system.
+- Native Windows Event Log access via `wevtapi.dll` (XPath filters, batched retrieval, localized messages).
 - Docker and Swarm logs from the file system or stream, with built-in timestamps and stream filtering.
 - Logs from all containers in Docker Compose stacks, merged and sorted by time.
 - Podman logs without a running daemon or socket.
 - Kubernetes pod logs (requires a configured `kubeconfig`).
-- `k3s` pod and container logs from the file system on any node, including workers.
+- [K3s](https://github.com/k3s-io/k3s) pod and container logs from the file system on any node, including workers.
 - Search and analyze logs from remote hosts in a single interface using [rsyslog](https://www.rsyslog.com).
 - Remote access over SSH.
 - Switch Docker and Kubernetes contexts and namespaces in the interface.
 
 ### Filtering
 
-Supports four filtering modes:
+Supports three main modes for filtering log content:
 
 - **Exact** (default) — an exact search for the specified substring, using the `Contains` method from the `strings` package.
-- **Fuzzy** (like `AND` in SQL) — searches for all specified words (separated by spaces) anywhere in a string.
-- **Regex** (like `grep`) — search with support for regular expressions, based on the built-in [regexp](https://pkg.go.dev/regexp) library. If the regular expression has a syntax error, the input field is highlighted in red.
-- **Date** — filtering by date (`since` and/or `until`) for `journald` logs, as well as Docker and Podman containers (streaming mode only), using the left and right arrow keys. This mode can be combined with other filtering modes and can improve loading performance for large logs. Change the UTC offset with the `-T/--timezone-filter` flag or the `timezoneFilter` configuration parameter (default: `+00:00`). Press `delete` (default) to disable date-based filtering. The current filter mode is displayed at the bottom of the interface.
+- **Fuzzy** (like `AND` in SQL) — searches for all specified words (separated by spaces) anywhere in a string and in any order.
+- **Regex** (like `grep`) — searches with support for regular expressions, based on the built-in [regexp](https://pkg.go.dev/regexp) library. If the regular expression has a syntax error, the input field is highlighted in red.
 
-In all filtering modes, a global ignore-case search can be enabled with `Ctrl+I`. In addition to text-based filtering, `journald` logs can be filtered by priority (`Ctrl+P`, `-J/--journal-priority`, or `journalPriority`) and by system boot period (`Ctrl+B`, `-b/--journal-boot`, or `journalBootPeriod`).
+You can enable ignore-case filtering for all modes using the `Ctrl+I` hotkey, the `-i`/`--ignore-case-filter` flag, or the `ignoreCaseFilter` parameter in the configuration.
+
+To fine-tune text filtering behavior and performance, you can configure the minimum input length (1–10 characters, default: `3`) using the `-F`/`--min-symbols-filter` flag or the `minSymbolsFilter` parameter, and the input debounce delay in milliseconds (100–2000, default: `500`) using the `-y`/`--delay-filter` flag or the `delayFilter` parameter.
+
+Additionally, extra filtering modes are available for certain log sources (can be combined with text filtering):
+
+- **Date** — filtering by date (**since** and/or **until**) for `journald` logs, Docker and Podman containers (streaming mode only), as well as Kubernetes pods and Windows events (**since** only). Navigate between days using the left and right arrow keys, or press `Delete` (default) to disable date filtering. This filter can improve loading performance for large logs. Change the UTC offset with the `-T`/`--timezone-filter` flag or the `timezoneFilter` parameter (default: `+00:00`).
+- **Priority** — filtering `journald` logs by priority level using `Ctrl+P`, the `-J`/`--journal-priority` flag, or the `journalPriority` parameter.
+- **Boot** — filtering `journald` logs by system boot period using `Ctrl+B`, the `-b`/`--journal-boot` flag, or the `journalBootPeriod` parameter.
+
+Active filter modes are displayed in the status bar at the bottom of the interface.
 
 ### Highlighting
 
@@ -99,15 +112,15 @@ Prebuilt binaries are available on the GitHub [releases](https://github.com/Lifa
 
 ### Go
 
-Install on any supported operating system (Linux, macOS, Windows, etc.) using the [Go toolchain](https://pkg.go.dev/github.com/Lifailon/lazyjournal):
+Install on any supported operating system (Linux, macOS, Windows, etc.) using the [Go](https://pkg.go.dev/github.com/Lifailon/lazyjournal):
 
 ```bash
-go install github.com/Lifailon/lazyjournal@0.8.8
+go install github.com/Lifailon/lazyjournal@0.8.9
 ```
 
 ### Unix-like
 
-Install or update to the latest release on Linux, macOS, or a BSD-based system:
+The lazy way to install or update to the latest release on Linux, macOS, or a BSD-based system:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/Lifailon/lazyjournal/main/scripts/install.sh | bash
@@ -138,7 +151,7 @@ sudo apt install -y lazyjournal
 Or download the `deb` package from the GitHub releases page for installation on any Debian-based system, while `lazyjournal` gradually makes its way into the distribution repositories.
 
 ```bash
-curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.8/lazyjournal-0.8.8-$(dpkg --print-architecture).deb -o ./lazyjournal.deb
+curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$(dpkg --print-architecture).deb -o ./lazyjournal.deb
 sudo apt install -y ./lazyjournal.deb && rm ./lazyjournal.deb
 ```
 
@@ -150,7 +163,7 @@ Run the following command to install `lazyjournal` on macOS or Linux using [Home
 brew install lazyjournal
 ```
 
-### Conda (Cross-platform)
+### Conda (cross-platform)
 
 If you use package managers like [Conda](https://github.com/conda/conda) or [Mamba](https://github.com/mamba-org/mamba), install `lazyjournal` from [conda-forge](https://anaconda.org/conda-forge/lazyjournal):
 
@@ -173,7 +186,7 @@ If you are an Arch Linux user, you can also install `lazyjournal` from the [AUR]
 paru -S lazyjournal
 ```
 
-### Temporary shell (Nix)
+### Nix
 
 To run `lazyjournal` in a temporary environment without a permanent installation, install [Nix](https://nixos.org/download) and launch it from [Nixpkgs](https://search.nixos.org/packages?channel=unstable&query=lazyjournal#show=lazyjournal):
 
@@ -248,6 +261,8 @@ Automatic detection of the following encodings is supported:
 
 ## Usage
 
+**lazyjournal** is a log viewer, **not a log collector**. For example, to access container logs, you must have the appropriate tools pre-installed on your system: [docker-cli](https://github.com/docker/cli), [docker-compose](https://github.com/docker/compose), [podman](https://github.com/containers/podman), and [kubectl](https://github.com/kubernetes/kubectl).
+
 Run the interface:
 
 ```bash
@@ -260,14 +275,11 @@ Show all available flags:
 lazyjournal -h
 ```
 
-`lazyjournal` is a viewer, not a log collector. To access logs, the corresponding tools must already be installed: [docker-cli](https://github.com/docker/cli), [docker-compose](https://github.com/docker/compose), [podman](https://github.com/containers/podman), and [kubectl](https://github.com/kubernetes/kubectl).
-
-> [!NOTE]
-> For debugging, pass the `-l`/`--logging` flag at startup to log executed commands to `lazyjournal.log` (every command and its flags are recorded, so you can verify them manually in the console).
-
 Access to system and container logs may require elevated privileges. For example, without read permission on `/var/lib/docker/containers`, a user can only read logs from the moment the container runtime started, not the archived logs from container creation. However, streaming mode is faster than parsing JSON log files from the file system.
 
-To copy text, hold `Alt+Shift` while selecting, or press `Shift+C` to copy the visible text from the log window to the clipboard via OSC 52 (if supported by your terminal).
+To copy text, hold `Alt+Shift` while selecting, or press `Shift+C` to copy the visible text from the log window to the clipboard using OSC 52 (if supported by your terminal).
+
+For debugging, pass the `-l`/`--logging` flag at startup to log executed commands to `lazyjournal.log` (every command and its flags are recorded, so you can verify them manually in the console).
 
 ### Configuration
 
@@ -278,7 +290,9 @@ Hotkeys, interface settings, and flag defaults can be overridden in the [config.
 3. `/etc/lazyjournal/config.yml` (added in issue [#71](https://github.com/Lifailon/lazyjournal/issues/71))
 4. `~/.config/lazyjournal/config.yml`
 
-Run `lazyjournal -g` to print the resolved configuration path and the active values.
+Run `lazyjournal -g` to print the resolved configuration path and active values. You can override only specific parameters (they will be merged with defaults), and any invalid values will automatically fall back to defaults.
+
+The configuration is validated using a [JSON schema](https://raw.githubusercontent.com/Lifailon/lazyjournal/refs/heads/main/config.schema.json) that includes descriptions for all parameters and dropdown lists of allowed values.
 
 ### Remote mode (ssh)
 
@@ -299,11 +313,13 @@ ssh:
   hosts:
     - lifailon@192.168.3.101
     - lifailon@192.168.3.105 -p 2121 -o Compression=yes
-    - lifailon@192.168.3.106 -o StrictHostKeyChecking=no -o ConnectTimeout=5
+    - lifailon@192.168.3.106 sudo
 ```
 
-> [!IMPORTANT]
-> SSH-key authentication is recommended because every remote action would otherwise prompt for a password. If you need password-based access, reuse the connection with `ControlMaster`/`ControlPersist` in `~/.ssh/config`:
+> [!WARNING]
+> SSH-key authentication is recommended because every remote action would otherwise prompt for a password.
+
+However, password-based access is possible by configuring connection reuse for a long period of time in `~/.ssh/config` file:
 
 ```sshconfig
 Host *
@@ -348,7 +364,7 @@ go build .
 ```
 
 > [!NOTE]
-> Builds and tests is automated using GitHub Actions A detailed coverage report for Linux, macOS, and Windows is available on the [Wiki](https://github.com/Lifailon/lazyjournal/wiki) page.
+> Builds, unit testing, and linter checks using [golangci-lint](https://github.com/golangci/golangci-lint) are automated via GitHub Actions. A detailed coverage report for Linux, macOS, and Windows is available on the [Wiki](https://github.com/Lifailon/lazyjournal/wiki) page.
 
 ## Contributing
 
@@ -358,12 +374,12 @@ Since this is my first Go project, there may be some bad practices, BUT I want t
 - If you have found a problem and are able to fix it yourself, please submit a [Pull Request](https://github.com/Lifailon/lazyjournal/pulls).
 - Please do not report security vulnerabilities in public issues. See [SECURITY.md](SECURITY.md) for the private reporting process.
 
-Thanks to everyone who contributed:
+Thanks to the package maintainers:
 
-- [Matteo Giordano](https://github.com/malteo) — maintaining the AUR package.
-- [Ueno M.](https://github.com/eunos-1128) — maintaining the Homebrew and Conda packages.
-- [Fierro Viejo](https://github.com/fierroviejo) — maintaining the Debian package.
-- [Leah Amelia Chen](https://github.com/pluiedev) — maintaining the Nix package.
+- [Matteo Giordano](https://github.com/malteo) — AUR.
+- [Ueno M.](https://github.com/eunos-1128) — Homebrew and Conda.
+- [Fierro Viejo](https://github.com/fierroviejo) — Debian.
+- [Leah Amelia Chen](https://github.com/pluiedev) — Nix.
 
 ## Mentions
 
