@@ -2,6 +2,7 @@
 /bin/
 *.exe
 *lazyjournal*
+!lazyjournal.spec
 
 # Packages
 /DEBIAN/

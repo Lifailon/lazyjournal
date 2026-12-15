@@ -1,16 +1,19 @@
-name: "[CI] Build rpm packages and push to Fedora Copr"
+name: "[CI] Build SRPM and push to Fedora Copr"
 
 on:
   workflow_dispatch:
     inputs:
-      Upload:
-        description: 'Upload rpm packages to artifacts'
-        default: true
-        type: boolean
+      Version:
+        description: 'Version (by default value from tag or spec)'
+        required: false
+        default: ''
       Push:
         description: 'Publish to Copr'
         default: false
         type: boolean
+  # push:
+  #   tags:
+  #     - '*'
 
 permissions:
   contents: read
@@ -19,42 +22,76 @@ jobs:
   copr:
     runs-on: ubuntu-latest
 
+    env:
+      COPR_PROJECT: lazyjournal/lazyjournal
+
     steps:
-      - name: Checkout repository (all commits)
+      - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Install Go
         uses: actions/setup-go@v7
         with:
           go-version: 1.27.0
 
-      - name: Add rpm format to goreleaser config
-        run: echo -e "\n      - rpm" >> .goreleaser.yaml
+      - name: Install rpmbuild and copr-cli
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm
+          pip install --break-system-packages copr-cli
 
-      - name: Build packages using goreleaser
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          distribution: goreleaser
-          args: release --clean --skip=publish --skip=validate
+      - name: Resolve version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.Version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            VERSION="${REF_NAME#v}"
+          else
+            VERSION=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/Lifailon/lazyjournal/releases/latest | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+            VERSION="${VERSION#v}"
+            if [ -z "$VERSION" ]; then
+              VERSION=$(sed -n 's/^Version:[[:space:]]*//p' lazyjournal.spec | head -1)
+            fi
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Version: $VERSION"
+          sed -i -E "s/^Version:.*/Version:        $VERSION/" lazyjournal.spec
+          grep '^Version:' lazyjournal.spec
 
-      - name: Upload rpm package
-        if: ${{ github.event.inputs.Upload == 'true' }}
+      - name: Download sources and build vendor tarball
+        run: |
+          curl -sSL "https://github.com/Lifailon/lazyjournal/archive/refs/tags/${VERSION}.tar.gz" -o "lazyjournal-${VERSION}.tar.gz"
+          go mod vendor
+          tar -czf "lazyjournal-${VERSION}-vendor.tar.gz" vendor
+          ls -lh lazyjournal-${VERSION}*.tar.gz
+
+      - name: Build SRPM
+        run: |
+          mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cp lazyjournal.spec rpmbuild/SPECS/
+          cp "lazyjournal-${VERSION}.tar.gz" "rpmbuild/SOURCES/${VERSION}.tar.gz"
+          cp "lazyjournal-${VERSION}-vendor.tar.gz" rpmbuild/SOURCES/
+          rpmbuild -bs rpmbuild/SPECS/lazyjournal.spec --define "_topdir $PWD/rpmbuild"
+          ls -lh rpmbuild/SRPMS/
+
+      - name: Upload SRPM package
         uses: actions/upload-artifact@v7
         with:
-          name: rpm-packages
-          path: dist/*.rpm
-
-      - name: Install copr cli
-        if: ${{ github.event.inputs.Push == 'true' }}
-        run: pip install copr-cli
+          name: srpm-package
+          path: rpmbuild/SRPMS/*.src.rpm
+          if-no-files-found: error
 
       - name: Publish to Copr
-        if: ${{ github.event.inputs.Push == 'true' }}
+        if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' }}
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
         run: |
           mkdir -p ~/.config
-          echo "$COPR_CONFIG" > ~/.config/copr
-          copr-cli build lazyjournal dist/*.rpm
+          printf '%s' "$COPR_CONFIG" > ~/.config/copr
+          chmod 600 ~/.config/copr
+          copr-cli build "$COPR_PROJECT" rpmbuild/SRPMS/*.src.rpm
