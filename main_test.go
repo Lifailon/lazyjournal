@@ -3217,6 +3217,169 @@ func TestCreateFilterEditor(t *testing.T) {
 	}
 }
 
+func TestLogLoadSpinner(t *testing.T) {
+	start := time.Unix(100, 0)
+	for elapsed, want := range map[time.Duration]string{
+		149 * time.Millisecond: "previous",
+		150 * time.Millisecond: "Logs: Loading |",
+		300 * time.Millisecond: "Logs: Loading /",
+		750 * time.Millisecond: "Logs: Loading |",
+	} {
+		if got := logViewTitle("previous", start, start.Add(elapsed)); got != want {
+			t.Fatalf("title after %v = %q, want %q", elapsed, got, want)
+		}
+	}
+
+	for _, tc := range []struct {
+		name, title, text string
+	}{
+		{"success", "Logs: 100% (2) [320ms]", "second line"},
+		{"error", "Logs", "load failed"},
+		{"fast", "Logs", "previous line"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newTestApp()
+			app.testMode = false
+			app.gui = newTestGui(t)
+			type frame struct {
+				title, subtitle, text string
+				finished              bool
+			}
+			frames := make(chan frame, 32)
+			returned := make(chan struct{})
+			initialized := false
+			app.gui.SetManagerFunc(func(g *gocui.Gui) error {
+				if err := app.layout(g); err != nil {
+					return err
+				}
+				v, err := g.View("logs")
+				if err != nil {
+					return err
+				}
+				if !initialized {
+					initialized = true
+					v.Subtitle = "[source]"
+					_, _ = fmt.Fprintln(v, "previous line")
+				}
+				f := frame{title: v.Title, subtitle: v.Subtitle, text: v.Buffer()}
+				select {
+				case <-returned:
+					app.logStateMutex.Lock()
+					f.finished = app.logStarted.IsZero()
+					app.logStateMutex.Unlock()
+				default:
+				}
+				select {
+				case frames <- f:
+				default:
+				}
+				return nil
+			})
+			loop := make(chan error, 1)
+			go func() { loop <- app.gui.MainLoop() }()
+			defer func() {
+				app.gui.Update(func(*gocui.Gui) error { return gocui.ErrQuit })
+				select {
+				case err := <-loop:
+					if err != nil && !errors.Is(err, gocui.ErrQuit) {
+						t.Errorf("GUI loop: %v", err)
+					}
+				case <-time.After(time.Second):
+					t.Error("GUI loop did not stop")
+				}
+			}()
+
+			deadline := time.After(3 * time.Second)
+			skipped := make(chan struct{})
+			next := func() frame {
+				t.Helper()
+				select {
+				case f := <-frames:
+					if f.subtitle != "[source]" {
+						t.Fatalf("subtitle changed to %q", f.subtitle)
+					}
+					return f
+				case <-skipped:
+					t.Fatal("background refresh ran during load")
+				case <-deadline:
+					t.Fatal("timed out waiting for logs redraw")
+				}
+				return frame{}
+			}
+			if f := next(); f.title != "Logs" {
+				t.Fatalf("initial title = %q", f.title)
+			}
+
+			if tc.name == "fast" {
+				app.loadLogAsync(func() { close(returned) })
+			} else {
+				release := make(chan struct{})
+				load := app.loadLogAsync
+				if tc.name == "error" {
+					load = app.tryLoadLogAsync
+				}
+				load(func() {
+					defer close(returned)
+					select {
+					case <-release:
+					case <-t.Context().Done():
+					}
+				})
+
+				first := ""
+				for {
+					f := next()
+					if !strings.Contains(f.text, "previous line") {
+						t.Fatalf("log text lost during load: %+v", f)
+					}
+					if !strings.HasPrefix(f.title, "Logs: Loading ") {
+						continue
+					}
+					if first == "" {
+						first = f.title
+						app.tryLoadLogAsync(func() { close(skipped) })
+					} else if first != f.title {
+						break
+					}
+				}
+
+				app.gui.Update(func(g *gocui.Gui) error {
+					defer close(release)
+					if tc.name == "error" {
+						v, err := g.View("logs")
+						if err != nil {
+							return err
+						}
+						v.Clear()
+						_, err = fmt.Fprintln(v, tc.text)
+						return err
+					}
+					app.coloredLogLines = []string{"first line", tc.text}
+					app.debugLoadTime = "320ms"
+					app.updateLogsView(true)
+					return nil
+				})
+			}
+
+			for {
+				f := next()
+				if strings.HasPrefix(f.title, "Logs: Loading ") {
+					if tc.name == "fast" {
+						t.Fatal("fast load displayed spinner")
+					}
+					continue
+				}
+				if f.finished {
+					if f.title != tc.title || !strings.Contains(f.text, tc.text) {
+						t.Fatalf("unexpected final frame: %+v", f)
+					}
+					break
+				}
+			}
+		})
+	}
+}
+
 func TestScheduleFilterDebounce(t *testing.T) {
 	app := newTestApp()
 	app.testMode = false

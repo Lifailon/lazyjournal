@@ -260,6 +260,8 @@ type App struct {
 
 	logLoadMutex  sync.Mutex // последовательная загрузка журналов в горутинах
 	logStateMutex sync.Mutex // защита состояния вывода журнала при асинхронной загрузке
+	logStarted    time.Time
+	logsTitle     string
 
 	journals           []Journal // список (массив/срез) журналов для отображения
 	maxVisibleServices int       // максимальное количество видимых элементов в окне списка служб
@@ -2385,17 +2387,21 @@ func (app *App) layout(g *gocui.Gui) error {
 	}
 
 	// Окно для вывода записей выбранного журнала (maxX-2 для отступа скролла и 8 для продолжения углов)
-	if v, err := g.SetView("logs", leftPanelWidth+1, 3, maxX-1-2, maxY-1-2, 8); err != nil {
+	logs, err := g.SetView("logs", leftPanelWidth+1, 3, maxX-1-2, maxY-1-2, 8)
+	if err != nil {
 		if !errors.Is(err, gocui.ErrUnknownView) {
 			return err
 		}
-		v.Title = "Logs"
-		v.Wrap = app.wrapSupport
-		v.Autoscroll = false
-		v.FrameColor = app.frameColor
-		v.TitleColor = app.titleColor
-		v.Subtitle = "[ ]"
+		logs.Wrap = app.wrapSupport
+		logs.Autoscroll = false
+		logs.FrameColor = app.frameColor
+		logs.TitleColor = app.titleColor
+		logs.Subtitle = "[ ]"
 	}
+	app.logStateMutex.Lock()
+	title, started := app.logsTitle, app.logStarted
+	app.logStateMutex.Unlock()
+	logs.Title = logViewTitle(title, started, time.Now())
 
 	// Окно статуса внизу интерфейса (вместо Subtitle)
 	if v, err := g.SetView("status", -1, maxY-3, maxX, maxY, 8); err != nil {
@@ -3022,7 +3028,7 @@ func (app *App) loadLogAsync(load func()) {
 	go func() {
 		app.logLoadMutex.Lock()
 		defer app.logLoadMutex.Unlock()
-		load()
+		app.loadWithSpinner(load)
 	}()
 }
 
@@ -3033,8 +3039,59 @@ func (app *App) tryLoadLogAsync(load func()) {
 			return
 		}
 		defer app.logLoadMutex.Unlock()
-		load()
+		app.loadWithSpinner(load)
 	}()
+}
+
+const logSpinnerInterval = 150 * time.Millisecond
+
+func logViewTitle(title string, started, now time.Time) string {
+	const frames = `|/-\`
+	if !started.IsZero() {
+		if tick := int(now.Sub(started) / logSpinnerInterval); tick > 0 {
+			return fmt.Sprintf("Logs: Loading %c", frames[(tick-1)%len(frames)])
+		}
+	}
+	if title == "" {
+		return "Logs"
+	}
+	return title
+}
+
+func (app *App) loadWithSpinner(load func()) {
+	if app.testMode || app.gui == nil {
+		load()
+		return
+	}
+
+	app.logStateMutex.Lock()
+	app.logStarted = time.Now()
+	app.logStateMutex.Unlock()
+
+	redraw := func() {
+		app.gui.Update(func(*gocui.Gui) error { return nil })
+	}
+	ticker := time.NewTicker(logSpinnerInterval)
+	done := make(chan struct{})
+	defer func() {
+		ticker.Stop()
+		close(done)
+		app.logStateMutex.Lock()
+		app.logStarted = time.Time{}
+		app.logStateMutex.Unlock()
+		redraw()
+	}()
+	go func() {
+		for {
+			select {
+			case <-ticker.C:
+				redraw()
+			case <-done:
+				return
+			}
+		}
+	}()
+	load()
 }
 
 // Функция для загрузки записей журнала выбранной службы через journalctl
@@ -7907,22 +7964,19 @@ func (app *App) updateLogsViewLocked(lowerDown bool) {
 		// Стартовая позиция + размер текущего вывода логов и округляем в большую сторону (math)
 		percentage = int(math.Ceil(float64((startLine+viewHeight)*100) / float64(len(app.coloredLogLines))))
 		if percentage > 100 {
-			v.Title = fmt.Sprintf(
-				// "Logs: 100%% (%d) ["+app.debugLoadTime+"/"+app.debugColorTime+"]",
+			app.logsTitle = fmt.Sprintf(
 				"Logs: 100%% (%d) ["+app.debugLoadTime+"]",
 				len(app.coloredLogLines),
 			)
 		} else {
-			// v.Title = fmt.Sprintf("Logs: %d%% (%d/%d) ["+app.debugLoadTime+"/"+app.debugColorTime+"]",
-			v.Title = fmt.Sprintf("Logs: %d%% (%d/%d) ["+app.debugLoadTime+"]",
+			app.logsTitle = fmt.Sprintf("Logs: %d%% (%d/%d) ["+app.debugLoadTime+"]",
 				percentage,
 				startLine+1+viewHeight,
 				len(app.coloredLogLines),
 			)
 		}
 	} else {
-		// v.Title = "Logs: 0% (0) [" + app.debugLoadTime + "/" + app.debugColorTime + "]"
-		v.Title = "Logs: 0% (0) [" + app.debugLoadTime + "]"
+		app.logsTitle = "Logs: 0% (0) [" + app.debugLoadTime + "]"
 	}
 	app.viewScrollLogs(percentage)
 }
