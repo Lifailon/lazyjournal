@@ -134,9 +134,8 @@ This command runs a script that downloads the latest binary for your operating s
 The `lazyjournal` package is now officially available in the [Debian repositories](https://tracker.debian.org/pkg/lazyjournal) (testing and unstable), so install it with:
 
 ```bash
-sudo apt update && sudo apt install lazyjournal
-lazyjournal -h
-lazyjournal
+sudo apt update
+sudo apt install lazyjournal
 ```
 
 <!-- 
@@ -149,21 +148,28 @@ sudo apt install -y lazyjournal
 ```
 -->
 
-Or download the `deb` package from the GitHub releases page for installation on any Debian-based system, while `lazyjournal` gradually makes its way into the distribution repositories.
+Or download the `deb` package from the GitHub releases page for installation on any Debian-based system (while `lazyjournal` is gradually making its way into the distribution repositories):
 
 ```bash
-curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$(dpkg --print-architecture).deb -o ./lazyjournal.deb
-sudo apt install -y ./lazyjournal.deb && rm ./lazyjournal.deb
+curl -sSLf https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$(dpkg --print-architecture).deb -o /tmp/lazyjournal.deb
+sudo apt install -y /tmp/lazyjournal.deb
 ```
 
 ### DNF (Fedora / RHEL)
 
-Download the `rpm` package from the GitHub releases page for installation on any RHEL-based system (Fedora, AlmaLinux, Rocky Linux, Oracle Linux, etc.):
+The `lazyjournal` package is available in the [COPR](https://copr.fedorainfracloud.org/coprs/lazyjournal/lazyjournal/) repository for Fedora, so install it with:
+
+```bash
+sudo dnf copr enable lazyjournal/lazyjournal
+sudo dnf install -y lazyjournal
+```
+
+Or download the `rpm` package from the GitHub releases page for installation on any RHEL-based system (Fedora, AlmaLinux, Rocky Linux, Oracle Linux, etc.):
 
 ```bash
 ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
-curl -sSL https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$ARCH.rpm -o ./lazyjournal.rpm
-sudo dnf install -y ./lazyjournal.rpm && rm ./lazyjournal.rpm
+curl -sSLf "https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$ARCH.rpm" -o /tmp/lazyjournal.rpm
+sudo dnf install -y /tmp/lazyjournal.rpm
 ```
 
 ### Homebrew (macOS / Linux)

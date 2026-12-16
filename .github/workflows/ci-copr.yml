@@ -1,60 +1,169 @@
-name: "[CI] Build rpm packages and push to Fedora Copr"
+name: "[CI] Build and publish to Fedora Copr"
 
 on:
   workflow_dispatch:
     inputs:
-      Upload:
-        description: 'Upload rpm packages to artifacts'
-        default: true
-        type: boolean
+      Version:
+        description: 'Version (empty = latest GitHub release)'
+        required: false
+        default: ''
       Push:
         description: 'Publish to Copr'
         default: false
         type: boolean
+      Install:
+        description: 'Check install package from COPR'
+        default: false
+        type: boolean
+  push:
+    tags:
+      - '*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  copr:
+  build:
+    if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' || github.event.inputs.Install != 'true' }}
     runs-on: ubuntu-latest
+    env:
+      COPR_PROJECT: lazyjournal/lazyjournal
 
     steps:
-      - name: Checkout repository (all commits)
+      - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Install Go
         uses: actions/setup-go@v7
         with:
           go-version: 1.27.0
 
-      - name: Add rpm format to goreleaser config
-        run: echo -e "\n      - rpm" >> .goreleaser.yaml
+      - name: Install rpmbuild
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm gettext-base
 
-      - name: Build packages using goreleaser
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          distribution: goreleaser
-          args: release --clean --skip=publish --skip=validate
+      - name: Install copr-cli
+        if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' }}
+        run: pip install --break-system-packages copr-cli
 
-      - name: Upload rpm package
-        if: ${{ github.event.inputs.Upload == 'true' }}
+      - name: Resolve version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.Version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # 1. Извлекаем версию из параметра
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          # 2. Извлекаем версию из тега
+          elif [ "$EVENT_NAME" = "push" ]; then
+            VERSION="${REF_NAME#v}"
+          # 3. Извлекаем последнюю версию из GitHub API (по умолчанию)
+          else
+            VERSION=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/Lifailon/lazyjournal/releases/latest | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+            VERSION="${VERSION#v}"
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "::error::VERSION is empty"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          # Шаблонизируем версию в спецификации
+          export VERSION
+          envsubst '${VERSION}' < lazyjournal.spec > lazyjournal.spec.rendered
+          mv lazyjournal.spec.rendered lazyjournal.spec
+
+      - name: Build SRPM
+        run: |
+          go mod vendor
+          tar -czf "lazyjournal-${VERSION}-vendor.tar.gz" vendor
+          curl -sSL "https://github.com/Lifailon/lazyjournal/archive/refs/tags/${VERSION}.tar.gz" -o "lazyjournal-${VERSION}.tar.gz"
+          mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cp lazyjournal.spec rpmbuild/SPECS/
+          cp "lazyjournal-${VERSION}.tar.gz" "rpmbuild/SOURCES/lazyjournal-${VERSION}.tar.gz"
+          cp "lazyjournal-${VERSION}-vendor.tar.gz" rpmbuild/SOURCES/
+          rpmbuild -bs rpmbuild/SPECS/lazyjournal.spec --define "_topdir $PWD/rpmbuild"
+
+      # - name: Publish vendor source to GitHub release
+      #   if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' }}
+      #   env:
+      #     GH_TOKEN: ${{ github.token }}
+      #   run: |
+      #     if ! gh release view "$VERSION" >/dev/null 2>&1; then
+      #       gh release create "$VERSION" --title "$VERSION" --notes ""
+      #     fi
+      #     gh release upload "$VERSION" "lazyjournal-${VERSION}-vendor.tar.gz" --clobber
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: rpm-packages
-          path: dist/*.rpm
+          name: copr-build-artifacts
+          path: rpmbuild/SRPMS/*.src.rpm
+          if-no-files-found: error
 
-      - name: Install copr cli
-        if: ${{ github.event.inputs.Push == 'true' }}
-        run: pip install copr-cli
+      # - name: Publish SRPM to GitHub release
+      #   if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' }}
+      #   env:
+      #     GH_TOKEN: ${{ github.token }}
+      #   run: |
+      #     SRPM=$(find rpmbuild/SRPMS -name '*.src.rpm' -print -quit)
+      #     gh release upload "$VERSION" "$SRPM" --clobber
 
-      - name: Publish to Copr
-        if: ${{ github.event.inputs.Push == 'true' }}
+      - name: Build package from SRPM in Copr
+        if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' }}
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
         run: |
           mkdir -p ~/.config
-          echo "$COPR_CONFIG" > ~/.config/copr
-          copr-cli build lazyjournal dist/*.rpm
+          printf '%s' "$COPR_CONFIG" > ~/.config/copr
+          chmod 600 ~/.config/copr
+          # https://docs.copr.fedorainfracloud.org/user_documentation.html
+          # URLs: SRPM загружается в GitHub Release, COPR скачивает его по публичному URL
+          # SRPM_NAME=$(find rpmbuild/SRPMS -name '*.src.rpm' -printf '%f' -quit)
+          # SRPM_URL="https://github.com/Lifailon/lazyjournal/releases/download/$VERSION/$SRPM_NAME"
+          # copr-cli build "$COPR_PROJECT" "$SRPM_URL"
+          # Direct Upload: copr-cli загружает локальный SRPM в COPR напрямую (GitHub Release не нужен)
+          SRPM=$(find rpmbuild/SRPMS -name '*.src.rpm' -print -quit)
+          copr-cli build "$COPR_PROJECT" "$SRPM"
+
+  install:
+    name: Install package on Fedora ${{ matrix.release }}
+    if: ${{ github.event.inputs.Install == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release:
+          - '45'
+          - 'rawhide'
+    container:
+      image: fedora:${{ matrix.release }}
+
+    steps:
+      - name: Add COPR repository to dnf and install package
+        run: |
+          set -euxo pipefail
+          dnf -y install dnf-plugins-core
+          enabled=false
+          for attempt in 1 2 3 4 5 6; do
+            dnf clean all
+            if dnf -y copr enable lazyjournal/lazyjournal; then
+              enabled=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$enabled" != true ]; then
+            echo "COPR repository is unavailable"
+            exit 1
+          fi
+          dnf -y install lazyjournal
+
+      - name: Check run package
+        run: |
+          set -euxo pipefail
+          rpm -q lazyjournal
+          lazyjournal -v
+          lazyjournal -h
