@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           lazyjournal
-Version:        0.8.9
+Version:        ${VERSION}
 Release:        1%{?dist}
 Summary:        TUI for searching and viewing logs from journald, auditd, the file system, Docker and Podman containers, Compose stacks, and Kubernetes pods
 License:        MIT
