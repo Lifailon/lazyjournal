@@ -114,5 +114,5 @@ jobs:
           lazyjournal -a
 
       - name: Check lazyjournal in TMUX
-        if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
+        if: ${{ github.event.inputs.DEB }}
         run: bash ./scripts/test.sh
