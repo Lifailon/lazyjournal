@@ -97,10 +97,16 @@ jobs:
       - name: Check run container
         id: runContainerCheck
         if: ${{ github.event.inputs.Container == 'true' }}
+        env:
+          TAG: ${{ github.event.inputs.Tag }}
         run: |
-          cd docker/debian
+          DOCKERFILE_PATH=$(dirname "$DOCKERFILE")
+          cd "$DOCKERFILE_PATH"
+          docker compose pull
           docker compose run --rm lazyjournal -v
           docker compose run --rm lazyjournal -h
+          docker compose run --rm lazyjournal -g
+          docker compose run --rm lazyjournal -a
 
       - name: Install Go
         if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
@@ -114,7 +120,7 @@ jobs:
           go vet ./...
           go build -v -o /dev/null ./...
 
-      - name: Get tag from app version for build
+      - name: Get custom tag from app version for build
         if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.Tag }}
