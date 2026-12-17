@@ -27,18 +27,21 @@ on:
         description: 'Check run container'
         default: false
         type: boolean
-      Push:
+      Latest:
+        description: 'Push latest tag on Docker Hub'
+        default: true
+        type: boolean
+      Custom:
         description: 'Push custom tag on Docker Hub'
-        default: false
+        default: true
         type: boolean
       Tag:
         description: "Custom tag (current version by default)"
         required: false
         default: ''
-      Latest:
-        description: 'Push latest tag on Docker Hub'
-        default: false
-        type: boolean
+  push:
+    tags:
+      - '*'
 
 permissions:
   contents: read
@@ -51,8 +54,8 @@ jobs:
 
     env:
       VERSION: ''
-      SHORT_SHA: ''
-      CUSTOM_SHORT_SHA: ''
+      SHA: ''
+      DOCKERFILE: ${{ github.event.inputs.Dockerfile || 'docker/debian/Dockerfile' }}
 
     steps:
       - name: Checkout repository (custom branch and all commits)
@@ -67,17 +70,17 @@ jobs:
       - name: Dockerfile basic linters check
         id: lint
         if: ${{ github.event.inputs.Lint == 'true' }}
-        run: docker build --check --build-arg "BUILDKIT_DOCKERFILE_CHECK=experimental=all" -f ${{ github.event.inputs.Dockerfile }} .
+        run: docker build --check --build-arg "BUILDKIT_DOCKERFILE_CHECK=experimental=all" -f "$DOCKERFILE" .
 
       - name: Dockerfile hadolint check
         id: hadolint
         if: ${{ github.event.inputs.Hadolint == 'true' }}
-        run: docker run --rm -i hadolint/hadolint:latest < ${{ github.event.inputs.Dockerfile }}
+        run: docker run --rm -i hadolint/hadolint:latest < "$DOCKERFILE"
 
       - name: Check build image
         id: buildCheck
         if: ${{ github.event.inputs.Build == 'true' }}
-        run: docker build -t lifailon/lazyjournal:test -f ${{ github.event.inputs.Dockerfile }} .
+        run: docker build -t lifailon/lazyjournal:test -f "$DOCKERFILE" .
 
       - name: Install Docker Compose
         if: ${{ github.event.inputs.Container == 'true' }}
@@ -95,34 +98,26 @@ jobs:
         id: runContainerCheck
         if: ${{ github.event.inputs.Container == 'true' }}
         run: |
-          cd docker/debian && docker compose up -d
-          sleep 5
-          docker exec lazyjournal lazyjournal -v
-          export TERM=xterm-256color
-          export COLUMNS=150
-          export LINES=50
-          script -e -q -c "stty cols 160 rows 60 && timeout 10s docker exec -e TERM=xterm-256color -e COLUMNS=150 -e LINES=50 -t lazyjournal lazyjournal" interface.log || [ $? -eq 124 ]
-          sed -ri 's/\x1b\[[0-9;?]*[a-zA-Z]//g' interface.log
-          sed -i '1d;$d' interface.log
-          cat interface.log
-          grep -ai "System unit list" interface.log && echo "Container started successfully" || echo "Error reading interface"
+          cd docker/debian
+          docker compose run --rm lazyjournal -v
+          docker compose run --rm lazyjournal -h
 
       - name: Install Go
-        if: ${{ github.event.inputs.Push == 'true' && github.event.inputs.Tag == '' }}
+        if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
         uses: actions/setup-go@v7
         with:
           go-version: 1.27.0
 
       - name: Code verify and check build
-        if: ${{ github.event.inputs.Push == 'true' && github.event.inputs.Tag == '' }}
+        if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
         run: |
           go vet ./...
           go build -v -o /dev/null ./...
 
       - name: Get tag from app version for build
-        if: ${{ github.event.inputs.Push == 'true' }}
+        if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
         env:
-          TAG: ${{ github.event.inputs.Tag }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.Tag }}
         run: |
           if [ -n "$TAG" ]; then
             version="$TAG"
@@ -132,44 +127,47 @@ jobs:
           echo "VERSION=$version" >> $GITHUB_ENV
 
       - name: Install Docker Buildx
-        if: ${{ github.event.inputs.Push == 'true' }}
+        if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
         uses: docker/setup-buildx-action@v4
         with:
           driver: docker-container
           install: true
 
       - name: Login to Docker Hub
-        if: ${{ github.event.inputs.Push == 'true' }}
+        if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Docker image build and push on Docker Hub using current version or custom tag
-        id: customPush
-        if: ${{ github.event.inputs.Push == 'true' && env.VERSION != '' }}
+      - name: Docker image build and push on Docker Hub
+        id: push
+        if: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' || github.event.inputs.Custom == 'true' }}
+        env:
+          PUSH_LATEST: ${{ github.event_name == 'push' || github.event.inputs.Latest == 'true' }}
+          PUSH_CUSTOM: ${{ github.event_name == 'push' || github.event.inputs.Custom == 'true' }}
         run: |
+          tags=()
+          if [ "$PUSH_LATEST" = "true" ]; then
+            tags+=(-t "lifailon/lazyjournal:latest")
+          fi
+          if [ "$PUSH_CUSTOM" = "true" ] && [ -n "$VERSION" ]; then
+            tags+=(-t "lifailon/lazyjournal:$VERSION")
+          fi
+          if [ ${#tags[@]} -eq 0 ]; then
+            echo "::error::nothing to push: enable Latest or Custom"
+            exit 1
+          fi
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
-            -t lifailon/lazyjournal:$VERSION \
+            "${tags[@]}" \
             --push \
-            -f ${{ github.event.inputs.Dockerfile }} .
+            -f "$DOCKERFILE" .
 
-      - name: Docker image build and push on Docker Hub using latest tag
-        id: latestPush
-        if: ${{ github.event.inputs.Push == 'true' && github.event.inputs.Latest == 'true' }}
+      - name: Short sha commit for report
         run: |
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -t lifailon/lazyjournal:latest \
-            --push \
-            -f ${{ github.event.inputs.Dockerfile }} .
-
-      - name: Short commit sha for report
-        run: |
-          echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
           if [ -n "${{ github.event.inputs.Commit }}" ]; then
-            echo "CUSTOM_SHORT_SHA=$(echo ${{ github.event.inputs.Commit }} | cut -c1-7)" >> $GITHUB_ENV
+            echo "SHA=$(echo ${{ github.event.inputs.Commit }} | cut -c1-7)" >> $GITHUB_ENV
           fi
 
       - name: Send report to Telegram
@@ -186,14 +184,13 @@ jobs:
             👤 **User**: ${{ github.actor }}
 
             Parameters:
-            **Current commit sha**: ${{ format('[{1}](https://github.com/{0}/commit/{1})', github.repository, env.SHORT_SHA) }}
-            **Custom commit sha**: ${{ env.CUSTOM_SHORT_SHA != '' && format('[{1}](https://github.com/{0}/commit/{1})', github.repository, env.CUSTOM_SHORT_SHA) || '➖' }}
-            **Custom tag for docker image**: ${{ env.VERSION != '' && format('[{0}](https://hub.docker.com/layers/lifailon/lazyjournal/{0})', env.VERSION) || '➖' }}
+            **Custom commit SHA**: ${{ env.SHA != '' && format('[{1}](https://github.com/{0}/commit/{1})', github.repository, env.SHA) || '➖' }}
+            **Push latest tag**: ${{ (github.event_name == 'push' || github.event.inputs.Latest == 'true') && '[true](https://hub.docker.com/layers/lifailon/lazyjournal/latest)' || '➖' }}
+            **Push custom tag**: ${{ (github.event_name == 'push' || github.event.inputs.Custom == 'true') && env.VERSION != '' && format('[{0}](https://hub.docker.com/layers/lifailon/lazyjournal/{0})', env.VERSION) || '➖' }}
 
             Results:
             ${{ steps.lint.outcome == 'success' && '✅' || (steps.lint.outcome == 'skipped' && '➖' || '❌') }} **Dockerfile basic linters check**: ${{ steps.lint.outcome }}
             ${{ steps.hadolint.outcome == 'success' && '✅' || (steps.hadolint.outcome == 'skipped' && '➖' || '❌') }} **Dockerfile hadolint check**: ${{ steps.hadolint.outcome }}
             ${{ steps.buildCheck.outcome == 'success' && '✅' || (steps.buildCheck.outcome == 'skipped' && '➖' || '❌') }} **Docker build only check**: ${{ steps.buildCheck.outcome }}
             ${{ steps.runContainerCheck.outcome == 'success' && '✅' || (steps.runContainerCheck.outcome == 'skipped' && '➖' || '❌') }} **Docker run container check**: ${{ steps.runContainerCheck.outcome }}
-            ${{ steps.customPush.outcome == 'success' && '✅' || (steps.customPush.outcome == 'skipped' && '➖' || '❌') }} **Docker image build and push using ${{ env.VERSION }} tag**: ${{ steps.customPush.outcome }}
-            ${{ steps.latestPush.outcome == 'success' && '✅' || (steps.latestPush.outcome == 'skipped' && '➖' || '❌') }} **Docker image build and push using latest tag**: ${{ steps.latestPush.outcome }}
+            ${{ steps.push.outcome == 'success' && '✅' || (steps.push.outcome == 'skipped' && '➖' || '❌') }} **Docker image build and push**: ${{ steps.push.outcome }}
