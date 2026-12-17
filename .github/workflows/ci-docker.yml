@@ -99,6 +99,7 @@ jobs:
         if: ${{ github.event.inputs.Container == 'true' }}
         env:
           TAG: ${{ github.event.inputs.Tag }}
+          COMPOSE_FILE: docker-compose.yml
         run: |
           DOCKERFILE_PATH=$(dirname "$DOCKERFILE")
           cd "$DOCKERFILE_PATH"

@@ -114,5 +114,5 @@ jobs:
           lazyjournal -a
 
       - name: Check lazyjournal in TMUX
-        if: ${{ github.event.inputs.DEB }}
+        if: ${{ matrix.kind == 'deb' }}
         run: bash ./scripts/test.sh

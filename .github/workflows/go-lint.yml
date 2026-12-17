@@ -1,4 +1,4 @@
-name: "[GO] Linters check"
+name: "[GO] Linters check and auto-fix"
 
 on:
   workflow_dispatch:
