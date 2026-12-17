@@ -1,0 +1,118 @@
+name: "[CI] Check package installation"
+
+on:
+  workflow_dispatch:
+    inputs:
+      Version:
+        description: 'Version (latest version on GitHub by default)'
+        required: false
+        default: ''
+      DEB:
+        description: 'Check install dev package'
+        default: true
+        type: boolean
+      RPM:
+        description: 'Check install rpm package'
+        default: true
+        type: boolean
+
+jobs:
+  install:
+    name: Check ${{ matrix.kind }} package (${{ matrix.arch }}) on ${{ matrix.image }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: deb
+            image: debian:trixie-slim
+            arch: amd64
+            runner: ubuntu-latest
+          - kind: deb
+            image: debian:trixie-slim
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          - kind: rpm
+            image: fedora:45
+            arch: amd64
+            runner: ubuntu-latest
+          - kind: rpm
+            image: fedora:45
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          - kind: rpm
+            image: fedora:rawhide
+            arch: amd64
+            runner: ubuntu-latest
+          - kind: rpm
+            image: fedora:rawhide
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    container:
+      image: ${{ matrix.image }}
+
+    steps:
+      - name: Install curl
+        if: ${{ matrix.kind == 'deb' && github.event.inputs.DEB }}
+        run: |
+          apt-get update
+          apt-get install -y curl ca-certificates
+
+      - name: Install curl
+        if: ${{ matrix.kind == 'rpm' && github.event.inputs.RPM }}
+        run: dnf install -y curl
+
+      - name: Resolve version and architecture
+        run: |
+          VERSION=${{ github.event.inputs.Version }}
+          if [ -z "$VERSION" ]; then
+            VERSION=$(curl -sSL -H "Accept: application/vnd.github+json" https://api.github.com/repos/Lifailon/lazyjournal/releases/latest | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+          fi
+          VERSION="${VERSION#v}"
+          if [ -z "$VERSION" ]; then
+            echo "::error::VERSION is empty"
+            exit 1
+          fi
+          ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ARCH=$ARCH" >> "$GITHUB_ENV"
+          echo "$GITHUB_ENV"
+
+      - name: Download and install deb package
+        if: ${{ matrix.kind == 'deb' && github.event.inputs.DEB }}
+        run: |
+          set -euxo pipefail
+          curl -sSLf "https://github.com/Lifailon/lazyjournal/releases/download/$VERSION/lazyjournal-$VERSION-$ARCH.deb" -o /tmp/lazyjournal.deb
+          apt-get install -y /tmp/lazyjournal.deb
+
+      - name: Download and install rpm package
+        if: ${{ matrix.kind == 'rpm' && github.event.inputs.RPM }}
+        run: |
+          set -euxo pipefail
+          curl -sSLf "https://github.com/Lifailon/lazyjournal/releases/download/$VERSION/lazyjournal-$VERSION-$ARCH.rpm" -o /tmp/lazyjournal.rpm
+          dnf install -y /tmp/lazyjournal.rpm
+
+      - name: Check deb package
+        if: ${{ matrix.kind == 'deb' && github.event.inputs.DEB }}
+        run: dpkg -l lazyjournal
+
+      - name: Check rpm package
+        if: ${{ matrix.kind == 'rpm' && github.event.inputs.RPM }}
+        run: rpm -q lazyjournal
+
+      - name: Check lazyjournal flags
+        if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
+        run: |
+          set -euxo pipefail
+          lazyjournal -v
+          lazyjournal -h
+          lazyjournal -g
+          lazyjournal -a
+
+      - name: Checkout repository
+        if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
+        uses: actions/checkout@v7
+
+      - name: Check lazyjournal in TMUX
+        if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
+        run: bash ./scripts/test.sh
