@@ -52,15 +52,19 @@ jobs:
       image: ${{ matrix.image }}
 
     steps:
-      - name: Install curl
+      - name: Checkout repository
+        if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
+        uses: actions/checkout@v7
+
+      - name: Install curl and tmux on Debian-based
         if: ${{ matrix.kind == 'deb' && github.event.inputs.DEB }}
         run: |
           apt-get update
-          apt-get install -y curl ca-certificates
+          apt-get install -y curl ca-certificates tmux
 
-      - name: Install curl
+      - name: Install curl and tmux on RHEL-based
         if: ${{ matrix.kind == 'rpm' && github.event.inputs.RPM }}
-        run: dnf install -y curl
+        run: dnf install -y curl tmux
 
       - name: Resolve version and architecture
         run: |
@@ -108,10 +112,6 @@ jobs:
           lazyjournal -h
           lazyjournal -g
           lazyjournal -a
-
-      - name: Checkout repository
-        if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
-        uses: actions/checkout@v7
 
       - name: Check lazyjournal in TMUX
         if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
