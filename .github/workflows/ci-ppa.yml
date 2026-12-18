@@ -10,6 +10,8 @@ on:
         type: choice
         options:
           - 'All'
+          - '27.04 — tenacious'
+          - '26.10 — stonking'
           - '26.04 — resolute'
           - '25.10 — questing'
           - '24.04 — noble'
@@ -58,7 +60,13 @@ jobs:
           fi
           case "$DISTRO" in
             'All')
-              distros='["resolute","questing","noble","jammy","focal"]'
+              distros='["tenacious","stonking","resolute","questing","noble","jammy","focal"]'
+              ;;
+            '27.04 — tenacious')
+              distros='["tenacious"]'
+              ;;
+            '26.10 — stonking')
+              distros='["stonking"]'
               ;;
             '26.04 — resolute')
               distros='["resolute"]'
@@ -168,7 +176,7 @@ jobs:
           go mod vendor
           VERSION=$(ls ../*.orig.tar.gz | sed -E 's/.*_([0-9.]+)\.orig\.tar\.gz/\1/')
           rm ../*.orig.tar.gz
-          tar --exclude-vcs -C .. -czf ../lazyjournal_$VERSION.orig.tar.gz lazyjournal
+          tar --exclude-vcs --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C .. -cf - lazyjournal | gzip -n > ../lazyjournal_$VERSION.orig.tar.gz
           sed -i '1a export GOFLAGS=-mod=vendor' debian/rules
 
           echo -e "\n\033[33m>>> Update go version\033[0m\n"
@@ -199,9 +207,17 @@ jobs:
             if [ "$VERSION" != "$APP_VERSION" ]; then
               mv ../lazyjournal_$VERSION.orig.tar.gz ../lazyjournal_$APP_VERSION.orig.tar.gz
             fi
-            echo -e "\n\033[33m>>> Changelog\033[0m\n"
-            cat debian/changelog
           fi
+
+          UPSTREAM_VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+.*//")
+          if [ "$DISTRO" = "jammy" ]; then
+            PPA_VERSION="$UPSTREAM_VERSION-1"
+          else
+            PPA_VERSION="$UPSTREAM_VERSION-1~${DISTRO}1"
+          fi
+          sed -i -E "1s/\([^)]*\)/($PPA_VERSION)/" debian/changelog
+          echo -e "\n\033[33m>>> Changelog\033[0m\n"
+          cat debian/changelog
 
           echo -e "\n\033[33m>>> Check build\033[0m\n"
           dpkg-buildpackage -us -uc -b
@@ -215,7 +231,17 @@ jobs:
       - name: Push to PPA
         id: push
         if: ${{ github.event_name == 'push' || (github.event.inputs.Install != 'true' && github.event.inputs.Push == 'true') }}
+        env:
+          DISTRO: ${{ matrix.distro }}
         run: |
+          PPA_VERSION=$(cat lazyjournal/debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//")
+          PPA_URL="https://api.launchpad.net/1.0/~lifailon/+archive/ubuntu/lazyjournal"
+          SERIES_URL="https://api.launchpad.net/1.0/ubuntu/$DISTRO"
+          PUBLISHED=$(curl -fsSL "$PPA_URL?ws.op=getPublishedSources&source_name=lazyjournal&exact_match=true&status=Published&distro_series=$SERIES_URL" || true)
+          if printf '%s' "$PUBLISHED" | grep -Fq '"source_package_version": "'"$PPA_VERSION"'"'; then
+            echo "Package $PPA_VERSION is already published for $DISTRO; skipping dput"
+            exit 0
+          fi
           dput ppa:lifailon/lazyjournal *.changes
 
       - name: Upload deb package to artifacts
