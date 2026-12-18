@@ -103,10 +103,8 @@ jobs:
   build:
     name: Build deb package and push to PPA for Ubuntu ${{ matrix.distro }}
     if: ${{ github.event.inputs.Install != 'true' }}
-
     needs: prepare
     runs-on: ubuntu-latest
-
     strategy:
       fail-fast: false
       matrix:
@@ -149,6 +147,7 @@ jobs:
           gpg_private_key: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
 
       - name: Build deb package and publish to Launchpad PPA
+        id: build
         if: ${{ github.event.inputs.Install != 'true' }}
         env:
           DEB_FULLNAME: "lifailon"
@@ -214,11 +213,13 @@ jobs:
           ls *.changes
 
       - name: Push to PPA
+        id: push
         if: ${{ github.event_name == 'push' || (github.event.inputs.Install != 'true' && github.event.inputs.Push == 'true') }}
         run: |
           dput ppa:lifailon/lazyjournal *.changes
 
       - name: Upload deb package to artifacts
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: deb-packages-${{ matrix.distro }}
@@ -253,3 +254,31 @@ jobs:
           lazyjournal -g
           lazyjournal -a
           apt-get remove -y lazyjournal
+
+  notify:
+    name: Send report to Telegram
+    if: ${{ always() }}
+    needs: [prepare, build, install]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send report to Telegram
+        continue-on-error: true
+        uses: appleboy/telegram-action@master
+        with:
+          token: ${{ secrets.TELEGRAM_API_TOKEN }}
+          to: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          debug: true
+          format: markdown
+          message: |
+            🔔 **Action**: Ubuntu PPA CI
+
+            Parameters:
+            **Package name**: [lazyjournal](https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal/+packages)
+            **Ubuntu version**: ${{ github.event_name == 'push' && 'All' || github.event.inputs.Distro }}
+            **App version**: ${{ needs.prepare.outputs.version }}
+            **Publish to PPA**: ${{ (github.event_name == 'push' || github.event.inputs.Push == 'true') && 'true' || 'false' }}
+
+            Results:
+            **Build and publish**: ${{ needs.build.result == 'success' && '✅' || (needs.build.result == 'skipped' && '➖' || '❌') }} ${{ needs.build.result }}
+            **Check install package**: ${{ needs.install.result == 'success' && '✅' || (needs.install.result == 'skipped' && '➖' || '❌') }} ${{ needs.install.result }}
