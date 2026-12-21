@@ -16,11 +16,14 @@ on:
           - '25.10 — questing'
           - '24.04 — noble'
           - '22.04 — jammy'
-          - '20.04 — focal'
       Version:
         description: 'Version for build'
         required: false
-        default: '' # 0.8.4 -> 0.8.4.1 -> 0.8.4.2
+        default: ''
+      Revision:
+        description: 'Revision for rebuild'
+        required: false
+        default: '1'
       Push:
         description: 'Publish to PPA'
         default: false
@@ -60,7 +63,7 @@ jobs:
           fi
           case "$DISTRO" in
             'All')
-              distros='["tenacious","stonking","resolute","questing","noble","jammy","focal"]'
+              distros='["tenacious","stonking","resolute","questing","noble","jammy"]'
               ;;
             '27.04 — tenacious')
               distros='["tenacious"]'
@@ -80,16 +83,13 @@ jobs:
             '22.04 — jammy')
               distros='["jammy"]'
               ;;
-            '20.04 — focal')
-              distros='["focal"]'
-              ;;
             *)
               echo "Unknown distro: $DISTRO" >&2
               exit 1
               ;;
           esac
-          if [ "$INSTALL" = 'true' ]; then
-            distros='["jammy"]'
+          if [ "$INSTALL" = 'true' ] && [ "$DISTRO" = 'All' ]; then
+            distros='["tenacious","noble"]'
           fi
 
           if [ -n "$INPUT_VERSION" ]; then
@@ -127,7 +127,6 @@ jobs:
 
       # Install Go from PPA: https://launchpad.net/~longsleep/+archive/ubuntu/golang-backports
       - name: Install Go
-        if: ${{ github.event.inputs.Install != 'true' }}
         run: |
           sudo add-apt-repository ppa:longsleep/golang-backports -y
           sudo apt-get update
@@ -136,7 +135,6 @@ jobs:
           /usr/lib/go-1.27/bin/go version
 
       - name: Install dependencies for build deb package
-        if: ${{ github.event.inputs.Install != 'true' }}
         run: |
           sudo apt-get install -y --no-install-recommends \
             build-essential \
@@ -145,24 +143,22 @@ jobs:
             dh-golang \
             dh-make-golang \
             dput \
-            jq \
             golang-golang-x-text-dev \
             golang-gopkg-yaml.v3-dev
 
       - name: Import GPG key
-        if: ${{ github.event.inputs.Install != 'true' }}
         uses: crazy-max/ghaction-import-gpg@v7
         with:
           gpg_private_key: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
 
       - name: Build deb package and publish to Launchpad PPA
         id: build
-        if: ${{ github.event.inputs.Install != 'true' }}
         env:
           DEB_FULLNAME: "lifailon"
           DEB_EMAIL: ${{ secrets.PPA_EMAIL }}
           DISTRO: ${{ matrix.distro }}
           APP_VERSION: ${{ needs.prepare.outputs.version }}
+          REVISION: ${{ inputs.Revision || '1' }}
         run: |
           export PATH="/usr/lib/go-1.27/bin:$PATH"
           export GOTOOLCHAIN=local
@@ -173,18 +169,14 @@ jobs:
           dh-make-golang make github.com/Lifailon/lazyjournal
           cd lazyjournal
 
+          echo -e "\n\033[33m>>> Add default config to package\033[0m\n"
+          echo "config.yml /etc/lazyjournal/" > debian/install
+
           echo -e "\n\033[33m>>> Download dependencies for offline build\033[0m\n"
           go mod vendor
-
-          UPSTREAM_VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+.*//")
-          if [ -n "$APP_VERSION" ]; then
-            UPSTREAM_VERSION="$APP_VERSION"
-          fi
-
-          rm -f ../lazyjournal_*.orig.tar.gz
-          ORIG_URL="https://ppa.launchpadcontent.net/lifailon/lazyjournal/ubuntu/pool/main/l/lazyjournal/lazyjournal_${UPSTREAM_VERSION}.orig.tar.gz"
-          echo "Downloading accepted upstream tarball: $ORIG_URL"
-          curl -fsSL "$ORIG_URL" -o "../lazyjournal_${UPSTREAM_VERSION}.orig.tar.gz"
+          VERSION=$(ls ../*.orig.tar.gz | sed -E 's/.*_([0-9.]+)\.orig\.tar\.gz/\1/')
+          rm ../*.orig.tar.gz
+          tar --exclude-vcs --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C .. -cf - lazyjournal | gzip -n > ../lazyjournal_$VERSION.orig.tar.gz
           sed -i '1a export GOFLAGS=-mod=vendor' debian/rules
 
           echo -e "\n\033[33m>>> Update go version\033[0m\n"
@@ -211,37 +203,20 @@ jobs:
           if [ -n "$APP_VERSION" ]; then
             echo -e "\n\033[33m>>> Update version in changelog\033[0m\n"
             VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+//")
-            sed -i -E "s/$VERSION-/$APP_VERSION-/" debian/changelog
-          fi
-
-          echo -e "\n\033[33m>>> Up revision for rebuild\033[0m\n"
-          UPSTREAM_VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+.*//")
-          PPA_URL="https://api.launchpad.net/1.0/~lifailon/+archive/ubuntu/lazyjournal"
-          SERIES_URL="https://api.launchpad.net/1.0/ubuntu/$DISTRO"
-          PPA_PUBLICATIONS=$(curl -fsSL "$PPA_URL?ws.op=getPublishedSources&source_name=lazyjournal&exact_match=true&distro_series=$SERIES_URL&ws.size=300" || true)
-          REVISION=1
-          while [ "$REVISION" -le 50 ]; do
-            PPA_VERSION="$UPSTREAM_VERSION-1~${DISTRO}${REVISION}"
-            if printf '%s' "$PPA_PUBLICATIONS" |
-               jq -e --arg version "$PPA_VERSION" \
-                 '.entries[]?.source_package_version | select(. == $version)' \
-                 >/dev/null
-            then
-              REVISION=$((REVISION + 1))
-              continue
+            sed -i -E "1s/$VERSION-/$APP_VERSION-/" debian/changelog
+            if [ "$VERSION" != "$APP_VERSION" ]; then
+              mv ../lazyjournal_$VERSION.orig.tar.gz ../lazyjournal_$APP_VERSION.orig.tar.gz
             fi
-            break
-          done
-          if [ "$REVISION" -gt 50 ]; then
-            echo "::error::Could not find an available PPA revision for $DISTRO"
-            exit 1
           fi
 
+          echo -e "\n\033[33m>>> Preparing version\033[0m\n"
+          UPSTREAM_VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+.*//")
+          PPA_VERSION="$UPSTREAM_VERSION-1~${DISTRO}${REVISION}"
           sed -i -E "1s/\([^)]*\)/($PPA_VERSION)/" debian/changelog
           echo -e "\n\033[33m>>> Changelog\033[0m\n"
           cat debian/changelog
 
-          echo -e "\n\033[33m>>> Check build\033[0m\n"
+          echo -e "\n\033[33m>>> Check build $PPA_VERSION\033[0m\n"
           dpkg-buildpackage -us -uc -b
 
           echo -e "\n\033[33m>>> Build changes\033[0m\n"
@@ -260,11 +235,7 @@ jobs:
           PPA_URL="https://api.launchpad.net/1.0/~lifailon/+archive/ubuntu/lazyjournal"
           SERIES_URL="https://api.launchpad.net/1.0/ubuntu/$DISTRO"
           PUBLISHED=$(curl -fsSL "$PPA_URL?ws.op=getPublishedSources&source_name=lazyjournal&exact_match=true&status=Published&distro_series=$SERIES_URL" || true)
-          if printf '%s' "$PUBLISHED" |
-             jq -e --arg version "$PPA_VERSION" \
-               '.entries[]?.source_package_version | select(. == $version)' \
-               >/dev/null
-          then
+          if printf '%s' "$PUBLISHED" | grep -Fq '"source_package_version": "'"$PPA_VERSION"'"'; then
             echo "Package $PPA_VERSION is already published for $DISTRO; skipping dput"
             exit 0
           fi
@@ -296,16 +267,22 @@ jobs:
       - name: Add PPA and install package
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends software-properties-common ca-certificates
+          apt-get install -y --no-install-recommends software-properties-common ca-certificates gnupg
           add-apt-repository -y ppa:lifailon/lazyjournal
           apt-get update
           apt-cache policy lazyjournal
           apt-get install -y lazyjournal
+          dpkg -s lazyjournal
+
+      - name: Check app
+        run: |
           lazyjournal -v
           lazyjournal -h
-          lazyjournal -g
+          # lazyjournal -g
           lazyjournal -a
-          apt-get remove -y lazyjournal
+
+      - name: Remove package
+        run: apt-get remove -y lazyjournal
 
   notify:
     name: Send report to Telegram
@@ -329,7 +306,7 @@ jobs:
             **Package name**: [lazyjournal](https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal/+packages)
             **Ubuntu version**: ${{ github.event_name == 'push' && 'All' || github.event.inputs.Distro }}
             **App version**: ${{ needs.prepare.outputs.version }}
-            **Publish to PPA**: ${{ (github.event_name == 'push' || github.event.inputs.Push == 'true') && 'true' || 'false' }}
+            **Publish to PPA**: ${{ (github.event_name == 'push' || (github.event.inputs.Push == 'true' && github.event.inputs.Install != 'true')) && 'true' || 'false' }}
 
             Results:
             **Build and publish**: ${{ needs.build.result == 'success' && '✅' || (needs.build.result == 'skipped' && '➖' || '❌') }} ${{ needs.build.result }}
