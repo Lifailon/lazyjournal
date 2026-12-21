@@ -51,7 +51,7 @@ jobs:
         with:
           ref: ${{ github.event.inputs.Branch }}
 
-      - name: Install Go 1.26
+      - name: Install Go
         uses: actions/setup-go@v7
         with:
           go-version: 1.27.0
@@ -61,17 +61,23 @@ jobs:
           go vet ./...
           go build -v -o /dev/null ./...
 
-      - name: Get build parameters to summary
-        shell: bash
-        run: |
-          echo "## Parameters" >> $GITHUB_STEP_SUMMARY
-          echo "- **Branch for checkout**: ${{ github.event.inputs.Branch }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Golangci linters check**: ${{ github.event.inputs.Golangci == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Golangci version**: ${{ github.event.inputs.Ver }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Go critical linters check**: ${{ github.event.inputs.Gocrit == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Go security linters check**: ${{ github.event.inputs.Gosec == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Golangci linters auto-fix**: ${{ github.event.inputs.Fix == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Create Pull Request**: ${{ github.event.inputs.PR == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
+      # - name: Print Workflow Dispatch Inputs to GitHub Step Summary
+      #   shell: bash
+      #   run: |
+      #     echo "## Parameters" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Branch for checkout**: ${{ github.event.inputs.Branch }}" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Golangci linters check**: ${{ github.event.inputs.Golangci == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Golangci version**: ${{ github.event.inputs.Ver }}" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Go critical linters check**: ${{ github.event.inputs.Gocrit == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Go security linters check**: ${{ github.event.inputs.Gosec == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Golangci linters auto-fix**: ${{ github.event.inputs.Fix == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
+      #     echo "- **Create Pull Request**: ${{ github.event.inputs.PR == 'true' && '✅' || '❌' }}" >> $GITHUB_STEP_SUMMARY
+
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: shayki5/print-workflow-dispatch-inputs@v1
+        with:
+          print_env_vars: 'true'
+          add_to_summary: 'true'
 
       - name: Get app version in env
         run: |
