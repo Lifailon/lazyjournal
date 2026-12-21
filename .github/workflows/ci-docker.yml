@@ -185,10 +185,7 @@ jobs:
           debug: true
           format: markdown
           message: |
-            🔔 **Action**: Docker CI/CD
-
-            📁 **Repository**: ${{ github.repository }}
-            👤 **User**: ${{ github.actor }}
+            🔔 **Action**: Docker CI
 
             Parameters:
             **Custom commit SHA**: ${{ env.SHA != '' && format('[{1}](https://github.com/{0}/commit/{1})', github.repository, env.SHA) || '➖' }}
@@ -196,8 +193,8 @@ jobs:
             **Push custom tag**: ${{ (github.event_name == 'push' || github.event.inputs.Custom == 'true') && env.VERSION != '' && format('[{0}](https://hub.docker.com/layers/lifailon/lazyjournal/{0})', env.VERSION) || '➖' }}
 
             Results:
-            ${{ steps.lint.outcome == 'success' && '✅' || (steps.lint.outcome == 'skipped' && '➖' || '❌') }} **Dockerfile basic linters check**: ${{ steps.lint.outcome }}
-            ${{ steps.hadolint.outcome == 'success' && '✅' || (steps.hadolint.outcome == 'skipped' && '➖' || '❌') }} **Dockerfile hadolint check**: ${{ steps.hadolint.outcome }}
-            ${{ steps.buildCheck.outcome == 'success' && '✅' || (steps.buildCheck.outcome == 'skipped' && '➖' || '❌') }} **Docker build only check**: ${{ steps.buildCheck.outcome }}
-            ${{ steps.runContainerCheck.outcome == 'success' && '✅' || (steps.runContainerCheck.outcome == 'skipped' && '➖' || '❌') }} **Docker run container check**: ${{ steps.runContainerCheck.outcome }}
-            ${{ steps.push.outcome == 'success' && '✅' || (steps.push.outcome == 'skipped' && '➖' || '❌') }} **Docker image build and push**: ${{ steps.push.outcome }}
+            **Dockerfile basic linters check**: ${{ steps.lint.outcome == 'success' && '✅' || (steps.lint.outcome == 'skipped' && '➖' || '❌') }} ${{ steps.lint.outcome }}
+            **Dockerfile hadolint check**: ${{ steps.hadolint.outcome == 'success' && '✅' || (steps.hadolint.outcome == 'skipped' && '➖' || '❌') }} ${{ steps.hadolint.outcome }}
+            **Docker build only check**: ${{ steps.buildCheck.outcome == 'success' && '✅' || (steps.buildCheck.outcome == 'skipped' && '➖' || '❌') }} ${{ steps.buildCheck.outcome }}
+            **Docker run container check**: ${{ steps.runContainerCheck.outcome == 'success' && '✅' || (steps.runContainerCheck.outcome == 'skipped' && '➖' || '❌') }} ${{ steps.runContainerCheck.outcome }}
+            **Docker image build and push**: ${{ steps.push.outcome == 'success' && '✅' || (steps.push.outcome == 'skipped' && '➖' || '❌') }} ${{ steps.push.outcome }}

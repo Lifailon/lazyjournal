@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       Version:
-        description: 'Version (empty = latest GitHub release)'
+        description: 'Version (latest GitHub release by default)'
         required: false
         default: ''
       Push:
@@ -24,8 +24,10 @@ permissions:
 
 jobs:
   build:
-    if: ${{ github.event_name == 'push' || github.event.inputs.Push == 'true' || github.event.inputs.Install != 'true' }}
+    if: ${{ github.event.inputs.Install != 'true' }}
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
     env:
       COPR_PROJECT: lazyjournal/lazyjournal
 
@@ -48,6 +50,7 @@ jobs:
         run: pip install --break-system-packages copr-cli
 
       - name: Resolve version
+        id: resolve
         env:
           INPUT_VERSION: ${{ github.event.inputs.Version }}
           REF_NAME: ${{ github.ref_name }}
@@ -70,6 +73,7 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           # Шаблонизируем версию в спецификации
           export VERSION
           envsubst '${VERSION}' < lazyjournal.spec > lazyjournal.spec.rendered
@@ -167,3 +171,32 @@ jobs:
           rpm -q lazyjournal
           lazyjournal -v
           lazyjournal -h
+          lazyjournal -g
+          lazyjournal -a
+
+  notify:
+    name: Send report to Telegram
+    if: ${{ always() }}
+    needs: [build, install]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send report to Telegram
+        continue-on-error: true
+        uses: appleboy/telegram-action@master
+        with:
+          token: ${{ secrets.TELEGRAM_API_TOKEN }}
+          to: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          debug: true
+          format: markdown
+          message: |
+            🔔 **Action**: Fedora COPR CI
+
+            Parameters:
+            **Package name**: [lazyjournal](https://copr.fedorainfracloud.org/coprs/lazyjournal/lazyjournal/packages/)
+            **Version**: ${{ needs.build.outputs.version }}
+            **Publish to COPR**: ${{ (github.event_name == 'push' || github.event.inputs.Push == 'true') && 'true' || 'false' }}
+
+            Results:
+            **Build and publish**: ${{ needs.build.result == 'success' && '✅' || (needs.build.result == 'skipped' && '➖' || '❌') }} ${{ needs.build.result }}
+            **Check install package**: ${{ needs.install.result == 'success' && '✅' || (needs.install.result == 'skipped' && '➖' || '❌') }} ${{ needs.install.result }}
