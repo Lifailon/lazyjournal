@@ -45,17 +45,23 @@ runs:
         else
           result+="No workflow_dispatch inputs found"$'\n\n'
         fi
-        if [ "$PRINT_ENV_VARS" = "true" ]; then
-          formatted_env=$(env | LC_ALL=C sort)
-          result+="Environment variables:"$'\n'"$formatted_env"$'\n\n'
-        fi
-        if [ "$ADD_ENV_TO_SUMMARY" = "true" ]; then
-          formatted_env_md=$(env | LC_ALL=C sort | awk -F= '{
-            key=$1
-            sub(/^[^=]+=/, "", $0)
-            printf "- **%s**: `%s`\n", key, $0
-          }')
-          printf "## Environment variables\n\n%s\n\n" "$formatted_env_md" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$PRINT_ENV_VARS" = "true" ] || [ "$ADD_ENV_TO_SUMMARY" = "true" ]; then
+          clean_env=$(env -0 | LC_ALL=C sort -z | awk -v RS='\0' -F= '
+            $1 != "" && $1 !~ /^(EVENT_NAME|INPUTS_JSON|PRINT_ENV_VARS|ADD_INPUTS_TO_SUMMARY|ADD_ENV_TO_SUMMARY)$/ {
+              print $0
+            }
+          ')
+          if [ "$PRINT_ENV_VARS" = "true" ]; then
+            result+="Environment variables:"$'\n'"$clean_env"$'\n\n'
+          fi
+          if [ "$ADD_ENV_TO_SUMMARY" = "true" ]; then
+            formatted_env_md=$(printf "%s\n" "$clean_env" | awk -F= '{
+              key=$1
+              sub(/^[^=]+=/, "", $0)
+              printf "- **%s**: `%s`\n", key, $0
+            }')
+            printf "## Environment variables\n\n%s\n\n" "$formatted_env_md" >> "$GITHUB_STEP_SUMMARY"
+          fi
         fi
         if [ -n "$result" ]; then
           printf "%s" "$result"
