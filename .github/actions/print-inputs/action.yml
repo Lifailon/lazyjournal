@@ -1,0 +1,68 @@
+name: 'Print Workflow input parameters and environment variables'
+description: 'Prints all workflow_dispatch inputs and optional environment variables to log, and inputs in Markdown to GitHub Step Summary'
+
+inputs:
+  print_env_vars:
+    description: 'Whether to print environment variables'
+    required: false
+    default: 'true'
+  add_inputs_to_summary:
+    description: 'Whether to add inputs to GitHub Step Summary'
+    required: false
+    default: 'true'
+  add_env_to_summary:
+    description: 'Whether to add environment variables to GitHub Step Summary'
+    required: false
+    default: 'false'
+
+outputs:
+  output:
+    description: 'Formatted Markdown output'
+    value: ${{ steps.print.outputs.result }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Format and print inputs and env vars
+      id: print
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        INPUTS_JSON: ${{ toJSON(github.event.inputs) }}
+        PRINT_ENV_VARS: ${{ inputs.print_env_vars }}
+        ADD_INPUTS_TO_SUMMARY: ${{ inputs.add_inputs_to_summary }}
+        ADD_ENV_TO_SUMMARY: ${{ inputs.add_env_to_summary }}
+      run: |
+        set -euo pipefail
+        result=""
+        if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUTS_JSON" != "null" ] && [ "$INPUTS_JSON" != "{}" ]; then
+          plain_inputs=$(echo "$INPUTS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value)"')
+          result+="Input parameters:"$'\n'"$plain_inputs"$'\n\n'
+          if [ "$ADD_INPUTS_TO_SUMMARY" = "true" ]; then
+            formatted_inputs=$(echo "$INPUTS_JSON" | jq -r 'to_entries[] | "- **\(.key)**: `\(.value)`"')
+            printf "## Input parameters\n\n%s\n\n" "$formatted_inputs" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        else
+          result+="No workflow_dispatch inputs found"$'\n\n'
+        fi
+        if [ "$PRINT_ENV_VARS" = "true" ]; then
+          formatted_env=$(env | LC_ALL=C sort)
+          result+="Environment variables:"$'\n'"$formatted_env"$'\n\n'
+        fi
+        if [ "$ADD_ENV_TO_SUMMARY" = "true" ]; then
+          formatted_env_md=$(env | LC_ALL=C sort | awk -F= '{
+            key=$1
+            sub(/^[^=]+=/, "", $0)
+            printf "- **%s**: `%s`\n", key, $0
+          }')
+          printf "## Environment variables\n\n%s\n\n" "$formatted_env_md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ -n "$result" ]; then
+          printf "%s" "$result"
+        fi
+        EOF_MARKER="EOF_$(date +%s%N)"
+        {
+          echo "result<<$EOF_MARKER"
+          printf "%s" "$result"
+          echo "$EOF_MARKER"
+        } >> "$GITHUB_OUTPUT"
