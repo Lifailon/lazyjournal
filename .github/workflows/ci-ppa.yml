@@ -3,74 +3,130 @@ name: "[CI] Build deb packages and push to Ubuntu PPA"
 on:
   workflow_dispatch:
     inputs:
-      Install:
-        description: 'Check install only from PPA'
-        default: false
-        type: boolean
-      Runner:
-        description: 'Select runner image'
-        required: true
-        default: 'ubuntu-22.04'
-        type: choice
-        options:
-          - 'ubuntu-24.04' # noble
-          - 'ubuntu-22.04' # jammy
       Distro:
         description: 'Ubuntu distro name for build'
         required: true
-        default: 'jammy'
+        default: 'All'
         type: choice
         options:
-          - 'resolute' # 26.04
-          - 'questing' # 25.10
-          - 'noble'    # 24.04
-          - 'jammy'    # 22.04
-          - 'focal'    # 20.04
-          - 'bionic'   # 18.04
-          - 'xenial'   # 16.04
-          - 'trusty'   # 14.04
+          - 'All'
+          - '27.04 — tenacious'
+          - '26.10 — stonking'
+          - '26.04 — resolute'
+          - '25.10 — questing'
+          - '24.04 — noble'
+          - '22.04 — jammy'
       Version:
         description: 'Version for build'
         required: false
-        default: '' # 0.8.4 -> 0.8.4.1 -> 0.8.4.2
+        default: ''
+      Revision:
+        description: 'Revision for rebuild'
+        required: false
+        default: '1'
       Push:
         description: 'Publish to PPA'
         default: false
         type: boolean
-      Upload:
-        description: 'Upload deb packages to artifacts'
-        default: true
+      Install:
+        description: 'Check install package from PPA'
+        default: false
         type: boolean
+  push:
+    tags:
+      - '*'
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: Build deb package and push to PPA
+  prepare:
+    name: Resolve Ubuntu series
+    runs-on: ubuntu-latest
+    outputs:
+      distros: ${{ steps.map.outputs.distros }}
+      version: ${{ steps.map.outputs.version }}
 
-    runs-on: ${{ github.event.inputs.Runner }}
+    steps:
+      - name: Map Ubuntu version to distro codename
+        id: map
+        env:
+          DISTRO: ${{ github.event.inputs.Distro }}
+          INSTALL: ${{ github.event.inputs.Install }}
+          INPUT_VERSION: ${{ github.event.inputs.Version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT_NAME" = 'push' ] && [ -z "$DISTRO" ]; then
+            DISTRO='All'
+          fi
+          case "$DISTRO" in
+            'All')
+              distros='["tenacious","stonking","resolute","questing","noble","jammy"]'
+              ;;
+            '27.04 — tenacious')
+              distros='["tenacious"]'
+              ;;
+            '26.10 — stonking')
+              distros='["stonking"]'
+              ;;
+            '26.04 — resolute')
+              distros='["resolute"]'
+              ;;
+            '25.10 — questing')
+              distros='["questing"]'
+              ;;
+            '24.04 — noble')
+              distros='["noble"]'
+              ;;
+            '22.04 — jammy')
+              distros='["jammy"]'
+              ;;
+            *)
+              echo "Unknown distro: $DISTRO" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$INSTALL" = 'true' ] && [ "$DISTRO" = 'All' ]; then
+            distros='["tenacious","noble"]'
+          fi
+
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          elif [ "$EVENT_NAME" = 'push' ]; then
+            VERSION="${REF_NAME#v}"
+          else
+            VERSION=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/Lifailon/lazyjournal/releases/latest | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+            VERSION="${VERSION#v}"
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not resolve package version" >&2
+            exit 1
+          fi
+
+          echo "distros=$distros" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build deb package and push to PPA for Ubuntu ${{ matrix.distro }}
+    if: ${{ github.event.inputs.Install != 'true' }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(needs.prepare.outputs.distros) }}
 
     steps:
       - name: Checkout repository (main branch and last commits)
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
-          ref: main
-
-      - name: Check install package from PPA
-        if: ${{ github.event.inputs.Install == 'true' }}
-        run: |
-          sudo add-apt-repository -y ppa:lifailon/lazyjournal
-          sudo apt update
-          apt-cache policy lazyjournal
-          sudo apt install -y lazyjournal
-          lazyjournal -v
-          sudo apt remove -y lazyjournal
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
 
       # Install Go from PPA: https://launchpad.net/~longsleep/+archive/ubuntu/golang-backports
       - name: Install Go
-        if: ${{ github.event.inputs.Install != 'true' }}
         run: |
           sudo add-apt-repository ppa:longsleep/golang-backports -y
           sudo apt-get update
@@ -79,9 +135,9 @@ jobs:
           /usr/lib/go-1.27/bin/go version
 
       - name: Install dependencies for build deb package
-        if: ${{ github.event.inputs.Install != 'true' }}
         run: |
           sudo apt-get install -y --no-install-recommends \
+            build-essential \
             devscripts \
             debhelper \
             dh-golang \
@@ -91,18 +147,18 @@ jobs:
             golang-gopkg-yaml.v3-dev
 
       - name: Import GPG key
-        if: ${{ github.event.inputs.Install != 'true' }}
         uses: crazy-max/ghaction-import-gpg@v7
         with:
           gpg_private_key: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
 
       - name: Build deb package and publish to Launchpad PPA
-        if: ${{ github.event.inputs.Install != 'true' }}
+        id: build
         env:
           DEB_FULLNAME: "lifailon"
           DEB_EMAIL: ${{ secrets.PPA_EMAIL }}
-          DISTRO: ${{ github.event.inputs.Distro }}
-          APP_VERSION: ${{ github.event.inputs.Version }}
+          DISTRO: ${{ matrix.distro }}
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          REVISION: ${{ inputs.Revision || '1' }}
         run: |
           export PATH="/usr/lib/go-1.27/bin:$PATH"
           export GOTOOLCHAIN=local
@@ -113,15 +169,19 @@ jobs:
           dh-make-golang make github.com/Lifailon/lazyjournal
           cd lazyjournal
 
+          echo -e "\n\033[33m>>> Add default config to package\033[0m\n"
+          echo "config.yml /etc/lazyjournal/" > debian/install
+
           echo -e "\n\033[33m>>> Download dependencies for offline build\033[0m\n"
           go mod vendor
           VERSION=$(ls ../*.orig.tar.gz | sed -E 's/.*_([0-9.]+)\.orig\.tar\.gz/\1/')
           rm ../*.orig.tar.gz
-          tar --exclude-vcs -C .. -czf ../lazyjournal_$VERSION.orig.tar.gz lazyjournal
+          tar --exclude-vcs --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C .. -cf - lazyjournal | gzip -n > ../lazyjournal_$VERSION.orig.tar.gz
           sed -i '1a export GOFLAGS=-mod=vendor' debian/rules
 
           echo -e "\n\033[33m>>> Update go version\033[0m\n"
           sed -i 's/golang-any/golang-1.27-go/' debian/control
+          perl -0pi -e 's/,\s*golang-github-awesome-gocui-gocui-dev//g' debian/control
           sed -i '1a export PATH := /usr/lib/go-1.27/bin:$(PATH)' debian/rules
           sed -i '1a export GOTOOLCHAIN := local' debian/rules
 
@@ -143,13 +203,20 @@ jobs:
           if [ -n "$APP_VERSION" ]; then
             echo -e "\n\033[33m>>> Update version in changelog\033[0m\n"
             VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+//")
-            sed -i -E "s/$VERSION-/$APP_VERSION-/" debian/changelog
-            mv ../lazyjournal_$VERSION.orig.tar.gz ../lazyjournal_$APP_VERSION.orig.tar.gz
-            echo -e "\n\033[33m>>> Changelog\033[0m\n"
-            cat debian/changelog
+            sed -i -E "1s/$VERSION-/$APP_VERSION-/" debian/changelog
+            if [ "$VERSION" != "$APP_VERSION" ]; then
+              mv ../lazyjournal_$VERSION.orig.tar.gz ../lazyjournal_$APP_VERSION.orig.tar.gz
+            fi
           fi
 
-          echo -e "\n\033[33m>>> Check build\033[0m\n"
+          echo -e "\n\033[33m>>> Preparing version\033[0m\n"
+          UPSTREAM_VERSION=$(cat debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//" | sed -E "s/-[0-9]+.*//")
+          PPA_VERSION="$UPSTREAM_VERSION-1~${DISTRO}${REVISION}"
+          sed -i -E "1s/\([^)]*\)/($PPA_VERSION)/" debian/changelog
+          echo -e "\n\033[33m>>> Changelog\033[0m\n"
+          cat debian/changelog
+
+          echo -e "\n\033[33m>>> Check build $PPA_VERSION\033[0m\n"
           dpkg-buildpackage -us -uc -b
 
           echo -e "\n\033[33m>>> Build changes\033[0m\n"
@@ -159,14 +226,88 @@ jobs:
           ls *.changes
 
       - name: Push to PPA
-        if: ${{ github.event.inputs.Install != 'true' && github.event.inputs.Push == 'true' }}
+        id: push
+        if: ${{ github.event_name == 'push' || (github.event.inputs.Install != 'true' && github.event.inputs.Push == 'true') }}
+        env:
+          DISTRO: ${{ matrix.distro }}
         run: |
+          PPA_VERSION=$(cat lazyjournal/debian/changelog | head -n 1 | sed -E "s/.+\(//" | sed -E "s/\).+//")
+          PPA_URL="https://api.launchpad.net/1.0/~lifailon/+archive/ubuntu/lazyjournal"
+          SERIES_URL="https://api.launchpad.net/1.0/ubuntu/$DISTRO"
+          PUBLISHED=$(curl -fsSL "$PPA_URL?ws.op=getPublishedSources&source_name=lazyjournal&exact_match=true&status=Published&distro_series=$SERIES_URL" || true)
+          if printf '%s' "$PUBLISHED" | grep -Fq '"source_package_version": "'"$PPA_VERSION"'"'; then
+            echo "Package $PPA_VERSION is already published for $DISTRO; skipping dput"
+            exit 0
+          fi
           dput ppa:lifailon/lazyjournal *.changes
 
       - name: Upload deb package to artifacts
-        if: ${{ github.event.inputs.Install != 'true' && github.event.inputs.Upload == 'true' }}
+        id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: deb-packages
+          name: deb-packages-${{ matrix.distro }}
           path: ./*.deb
           if-no-files-found: error
+
+  install:
+    name: Check install package from PPA on Ubuntu ${{ matrix.distro }}
+    if: ${{ github.event.inputs.Install == 'true' }}
+    needs: prepare
+
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(needs.prepare.outputs.distros) }}
+
+    container:
+      image: ubuntu:${{ matrix.distro }}
+
+    steps:
+      - name: Add PPA and install package
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends software-properties-common ca-certificates gnupg
+          add-apt-repository -y ppa:lifailon/lazyjournal
+          apt-get update
+          apt-cache policy lazyjournal
+          apt-get install -y lazyjournal
+          dpkg -s lazyjournal
+
+      - name: Check app
+        run: |
+          lazyjournal -v
+          lazyjournal -h
+          # lazyjournal -g
+          lazyjournal -a
+
+      - name: Remove package
+        run: apt-get remove -y lazyjournal
+
+  notify:
+    name: Send report to Telegram
+    if: ${{ always() }}
+    needs: [prepare, build, install]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send report to Telegram
+        continue-on-error: true
+        uses: appleboy/telegram-action@master
+        with:
+          token: ${{ secrets.TELEGRAM_API_TOKEN }}
+          to: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          debug: true
+          format: markdown
+          message: |
+            🔔 **Action**: Ubuntu PPA CI
+
+            Parameters:
+            **Package name**: [lazyjournal](https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal/+packages)
+            **Ubuntu version**: ${{ github.event_name == 'push' && 'All' || github.event.inputs.Distro }}
+            **App version**: ${{ needs.prepare.outputs.version }}
+            **Publish to PPA**: ${{ (github.event_name == 'push' || (github.event.inputs.Push == 'true' && github.event.inputs.Install != 'true')) && 'true' || 'false' }}
+
+            Results:
+            **Build and publish**: ${{ needs.build.result == 'success' && '✅' || (needs.build.result == 'skipped' && '➖' || '❌') }} ${{ needs.build.result }}
+            **Check install package**: ${{ needs.install.result == 'success' && '✅' || (needs.install.result == 'skipped' && '➖' || '❌') }} ${{ needs.install.result }}
