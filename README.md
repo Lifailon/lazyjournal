@@ -4,20 +4,17 @@
 
 <p>
     <a href="https://github.com/Lifailon/lazyjournal"><img title="Go version" src="https://img.shields.io/github/go-mod/go-version/lifailon/lazyjournal?logo=go"></a>
-    <!--
-    <a href="https://github.com/Lifailon/lazyjournal/wiki"><img title="Go coverage" src="https://raw.githubusercontent.com/wiki/Lifailon/lazyjournal/coverage.svg"></a>
-    -->
     <a href="https://codecov.io/gh/Lifailon/lazyjournal"><img title="Codecov" src="https://img.shields.io/codecov/c/github/Lifailon/lazyjournal?label=Coverage&logo=codecov"></a>
-    <a href="https://github.com/Lifailon/lazyjournal/releases/latest"><img title="GitHub Release" src="https://img.shields.io/github/v/release/Lifailon/lazyjournal?&label=GitHub+Release&logo=github&color=white"></a>
-    <a href="https://hub.docker.com/r/lifailon/lazyjournal"><img title="Docker Hub" src="https://img.shields.io/docker/v/lifailon/lazyjournal/latest?logo=docker&color=blue&label=Docker+Hub"></a>
-<br>
     <a href="https://tracker.debian.org/pkg/lazyjournal"><img title="Debian" src="https://img.shields.io/debian/v/lazyjournal/testing?logo=Debian&color=orange&label=Debian"></a>
     <!--
     <a href="https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal"><img title="Ubuntu Launchpad PPA" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.launchpad.net%2F1.0%2F~lifailon%2F%2Barchive%2Fubuntu%2Flazyjournal%3Fws.op%3DgetPublishedSources%26distro_series%3Dhttps%3A%2F%2Fapi.launchpad.net%2F1.0%2Fubuntu%2Fjammy%26status%3DPublished&query=entries[0].source_package_version&label=PPA&logo=ubuntu&color=orange"></a>
     -->
+    <a href="https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal"><img title="Ubuntu Launchpad PPA" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcopr.fedorainfracloud.org%2Fapi_3%2Fpackage%3Fownername%3Dlazyjournal%26projectname%3Dlazyjournal%26packagename%3Dlazyjournal%26with_latest_succeeded_build%3DTrue&query=%24.builds.latest_succeeded.source_package.version&label=COPR&logo=fedora&color=blue"></a>
+<br>
     <a href="https://formulae.brew.sh/formula/lazyjournal"><img title="Homebrew" src="https://img.shields.io/homebrew/v/lazyjournal?logo=homebrew&color=yellow&label=Homebrew"></a>
     <a href="https://anaconda.org/conda-forge/lazyjournal"><img title="Conda Forge" src="https://img.shields.io/conda/vn/conda-forge/lazyjournal?logo=anaconda&color=green&label=Conda"></a>
     <a href="https://aur.archlinux.org/packages/lazyjournal"><img title="Arch Linux" src="https://img.shields.io/aur/version/lazyjournal?logo=arch-linux&color=blue&label=AUR"></a>
+    <a href="https://hub.docker.com/r/lifailon/lazyjournal"><img title="Docker Hub" src="https://img.shields.io/docker/v/lifailon/lazyjournal/latest?logo=docker&color=blue&label=Docker+Hub"></a>
 </p>
 
 Terminal user interface for searching and viewing logs from `journald`, `auditd`, the file system, Docker and Podman containers, Compose stacks, and Kubernetes pods. It supports log highlighting and several filtering modes.
@@ -138,20 +135,18 @@ sudo apt update
 sudo apt install lazyjournal
 ```
 
-<!-- 
-To install and remove packages on an Ubuntu system, you can use the `apt` package manager from the [PPA](https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal) repository:
+You can also install the package on Ubuntu from a [PPA](https://launchpad.net/~lifailon/+archive/ubuntu/lazyjournal) (supports the `22.04` series and newer):
 
 ```bash
 sudo add-apt-repository -y ppa:lifailon/lazyjournal
 sudo apt update
 sudo apt install -y lazyjournal
 ```
--->
 
-Or download the `deb` package from the GitHub releases page for installation on any Debian-based system (while `lazyjournal` is gradually making its way into the distribution repositories):
+Or download the `deb` package from the GitHub releases page for installation on any Debian-based system:
 
 ```bash
-curl -sSLf https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$(dpkg --print-architecture).deb -o /tmp/lazyjournal.deb
+curl -sSLf "https://github.com/Lifailon/lazyjournal/releases/download/0.8.9/lazyjournal-0.8.9-$(dpkg --print-architecture).deb" -o /tmp/lazyjournal.deb
 sudo apt install -y /tmp/lazyjournal.deb
 ```
 
@@ -180,7 +175,7 @@ Run the following command to install `lazyjournal` on macOS or Linux using [Home
 brew install lazyjournal
 ```
 
-### Conda (cross-platform)
+### Conda (Cross-platform)
 
 If you use package managers like [Conda](https://github.com/conda/conda) or [Mamba](https://github.com/mamba-org/mamba), install `lazyjournal` from [conda-forge](https://anaconda.org/conda-forge/lazyjournal):
 
@@ -300,20 +295,28 @@ For debugging, pass the `-l`/`--logging` flag at startup to log executed command
 
 ### Configuration
 
-Hotkeys, interface settings, and flag defaults can be overridden in the [config.yml](/config.yml) file (see issues [#23](https://github.com/Lifailon/lazyjournal/issues/23), [#27](https://github.com/Lifailon/lazyjournal/issues/27), and [#37](https://github.com/Lifailon/lazyjournal/issues/37)). The configuration file can be located in:
+Hotkeys, interface settings, and flag defaults can be overridden in the [config.yml](/config.yml) file (see issues [#23](https://github.com/Lifailon/lazyjournal/issues/23), [#27](https://github.com/Lifailon/lazyjournal/issues/27), and [#37](https://github.com/Lifailon/lazyjournal/issues/37)).
 
-1. The current working directory from which the program was launched (highest priority)
-2. The directory containing the executable file
-3. `/etc/lazyjournal/config.yml` (added in issue [#71](https://github.com/Lifailon/lazyjournal/issues/71))
-4. `~/.config/lazyjournal/config.yml`
+Print the path to the configuration used and active values:
 
-Run `lazyjournal -g` to print the resolved configuration path and active values. You can override only specific parameters (they will be merged with defaults), and any invalid values will automatically fall back to defaults.
+```bash
+lazyjournal -g
+```
+
+You can override only specific parameters (they will be merged with defaults), and any invalid values will automatically fall back to defaults.
+
+The configuration file can be located in:
+
+1. The current working directory from which `lazyjournal` was launched (highest priority)
+2. The directory containing the `lazyjournal` executable file
+3. `/etc/lazyjournal/config.yml` when installing from a `deb` or `rpm` package
+4. `~/.config/lazyjournal/config.yml` when installing using a script
 
 The configuration is validated using a [JSON schema](https://raw.githubusercontent.com/Lifailon/lazyjournal/refs/heads/main/config.schema.json) that includes descriptions for all parameters and dropdown lists of allowed values.
 
 ### Remote mode (ssh)
 
-Access logs on a remote system by passing standard `ssh` options as a single quoted argument:
+Access to logs on a remote system is configured by passing standard ssh options as a single quoted argument:
 
 ```bash
 lazyjournal --ssh "lifailon@192.168.3.101"
