@@ -23,8 +23,11 @@ func initClipboard() {
 	switch runtime.GOOS {
 	case "windows":
 		commands = [][]string{
-			{"powershell", "-NoProfile", "-NonInteractive", "-Command",
-				"[Console]::InputEncoding = [System.Text.Encoding]::UTF8; Microsoft.PowerShell.Management\\Set-Clipboard -Value ([Console]::In.ReadToEnd())",
+			// 1. Подключаем библиотеку Windows Forms
+			// 2. Декодируем все входящие байты из stdin в UTF8
+			// 3. Читаем текст с помощью [Console]::In.ReadToEnd() и отправляем в метод SetText
+			{"powershell", "-NoProfile", "-NonInteractive", "-Sta", "-Command",
+				"Add-Type -AssemblyName System.Windows.Forms; [Console]::InputEncoding = [System.Text.Encoding]::UTF8; [System.Windows.Forms.Clipboard]::SetText([Console]::In.ReadToEnd())",
 			},
 			{"clip.exe"},
 		}
