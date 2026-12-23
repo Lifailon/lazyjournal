@@ -374,26 +374,148 @@ tasks:
 
   # Git
 
-  git-switch:
-    desc: Select commit for switch
+  git-add:
+    desc: Select files for add to index
     cmds:
       - |
-        git --no-pager log --color=always --all --date=format:'%Y-%m-%d %H:%M:%S' \
-          --pretty=tformat:"%h %ad%Creset %C(yellow)[%C(green)%an%C(yellow)]%C(auto)%d%Creset %s" | \
-          fzf --ansi --no-sort --reverse --exact \
-          --preview 'git show --color=always {1}' --preview-window=down \
-          --with-nth=2.. --bind 'enter:become(task git-switch-commit SHA={1})'
+        if [ -n "$(git status -s)" ]; then
+          FILES=$(git status -s | \
+            fzf -m --ansi --reverse --exact \
+            --preview 'git diff --color=always {2}' \
+            --preview-window=down \
+            --bind 'tab:toggle+down' || true)
+          if [ -n "$FILES" ]; then
+            echo "$FILES" | awk '{print $2}' | xargs git add
+          fi
+        fi
 
-  git-switch-commit:
-    desc: Save changes to stash and switch to specified commit
+  git-add-rollback:
+    desc: Rollback files from index
     cmds:
-      - git diff --quiet || git stash -u
-      - git switch --detach {{.SHA}}
+      - git restore --staged .
 
-  git-rollback:
+  git-commit:
+    desc: Edit last commit
+    cmds:
+      - git commit --amend
+
+  git-commit-rollback:
+    desc: Rollback files from commit
+    cmds:
+      - git reset --soft HEAD~1
+
+  git-push:
+    desc: Push force with lease
+    cmds:
+      - git push --force-with-lease
+
+  git-stash:
+    desc: Save changes to stash
+    cmds:
+      - |
+        [ -z "$(git status --porcelain)" ] || git stash -u
+
+  git-stash-rollback:
     desc: Rollback from stash
     cmds:
       - git stash pop || true
+
+  git-log:
+    desc: View log and select commit
+    silent: true
+    vars:
+      FZF_ARGS: '{{.FZF_ARGS | default ""}}'
+    cmds:
+      - cmd: |
+          git --no-pager log --color=always --all --date=format:'%Y-%m-%d %H:%M:%S' \
+            --pretty=tformat:"%h %ad%Creset %C(yellow)[%C(green)%an%C(yellow)]%C(auto)%d%Creset %s" | \
+            fzf {{.FZF_ARGS}} --ansi --no-sort --reverse --exact \
+            --preview 'git show --color=always {1}' --preview-window=down \
+            --with-nth=2.. | awk '{print $1}' | tr '\n' ' '
+        ignore_error: true
+
+  git-switch-commit:
+    desc: Switch to specified commit
+    vars:
+      SHA:
+        sh: task git-log || true
+    cmds:
+      - |
+        {{if .SHA}}
+          task git-stash
+          git switch --detach {{.SHA}}
+        {{end}}
+
+  git-cherry-pick:
+    desc: Cherry-pick from select commits
+    vars:
+      SHA:
+        sh: task git-log FZF_ARGS="-m" || true
+    cmds:
+      - |
+        {{if .SHA}}
+          git cherry-pick {{.SHA}}
+        {{end}}
+
+  git-cherry-pick-rollback:
+    desc: Rollback cherry-pick
+    cmds:
+      - git cherry-pick --abort
+
+  git-reset:
+    desc: Reset on selected commit for squash (like rebase)
+    vars:
+      SHA:
+        sh: task git-log || true
+    cmds:
+      - |
+        {{if .SHA}}
+          git reset --soft {{.SHA}}
+        {{end}}
+
+  git-reset-rollback:
+    desc: Rollback reset
+    cmds:
+      - git reset --soft "HEAD@{1}"
+
+  git-rebase:
+    desc: Rebase from selected commit
+    vars:
+      SHA:
+        sh: task git-log || true
+    cmds:
+      - |
+        {{if .SHA}}
+          task git-stash
+          git rebase -i {{.SHA}}
+        {{end}}
+
+  git-branch:
+    desc: Branch list for merge
+    cmds:
+      - git fetch --all --prune
+      - git branch -a | fzf --ansi --no-sort --reverse
+
+  git-merge:
+    desc: Merge to current branch from selected branch 
+    vars:
+      BRANCH:
+        sh: task git-branch
+    cmds:
+      - |
+        {{if .BRANCH}}
+          git merge {{.BRANCH}}
+        {{end}}
+
+  git-merge-rollback:
+    desc: Rollback merge or rebase
+    cmds:
+      - git reset --hard ORIG_HEAD
+
+  git-revert:
+    desc: Revert to previous commit while keeping it in the history
+    cmds:
+      - git revert HEAD --no-edit
 
   # Config validation
 
