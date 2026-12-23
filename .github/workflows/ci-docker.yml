@@ -63,6 +63,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+
       - name: Checkout the specified commit
         if: ${{ github.event.inputs.Commit != '' }}
         run: git checkout ${{ github.event.inputs.Commit }}

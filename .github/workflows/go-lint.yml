@@ -55,6 +55,11 @@ jobs:
         with:
           ref: ${{ github.event.inputs.Branch }}
 
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+        with:
+          add_env_to_summary: ${{ github.event.inputs.Env }}
+
       - name: Install Go
         uses: actions/setup-go@v7
         with:
@@ -64,11 +69,6 @@ jobs:
         run: |
           go vet ./...
           go build -v -o /dev/null ./...
-
-      - name: Print Workflow Dispatch Inputs and Env Vars
-        uses: ./.github/actions/print-inputs
-        with:
-          add_env_to_summary: ${{ github.event.inputs.Env }}
 
       - name: Get app version in env
         run: |
@@ -89,7 +89,7 @@ jobs:
         run: |
           golangci-lint --version
           version=$(golangci-lint --version | grep -Eo "[0-9.]+" | head -n 1)
-          echo "### Configuration" >> $GITHUB_STEP_SUMMARY
+          echo "## Configuration" >> $GITHUB_STEP_SUMMARY
           echo "Golangci version: $version" >> $GITHUB_STEP_SUMMARY
           echo "Check config status: ${{ steps.configCheck.outcome }}" >> $GITHUB_STEP_SUMMARY
           golangci-lint linters
@@ -115,10 +115,10 @@ jobs:
         if: ${{ github.event.inputs.golangci == 'true' || github.event.inputs.Fix == 'true' }}
         continue-on-error: true
         run: |
-          echo "### Linters check results" >> $GITHUB_STEP_SUMMARY
+          echo "## Issues" >> $GITHUB_STEP_SUMMARY
           golangci-lint run ./... > results.md || true
-          sed -n '/issues:/,$p' -i results.md
-          cat results.md >> $GITHUB_STEP_SUMMARY
+          grep -q "issues:" lint-results.md && sed -n '/issues:/,$p' -i results.md
+          cat "results.md" >> $GITHUB_STEP_SUMMARY
 
       - name: Golangci linters auto-fix in sources
         if: ${{ github.event.inputs.Fix == 'true' }}

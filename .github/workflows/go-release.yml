@@ -31,6 +31,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+
       - name: Install Go
         uses: actions/setup-go@v7
         with:

@@ -35,6 +35,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+
       - name: Install Go
         uses: actions/setup-go@v7
         with:

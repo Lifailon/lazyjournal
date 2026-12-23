@@ -56,6 +56,9 @@ jobs:
         if: ${{ github.event.inputs.DEB || github.event.inputs.RPM }}
         uses: actions/checkout@v7
 
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+
       - name: Install curl and tmux on Debian-based
         if: ${{ matrix.kind == 'deb' && github.event.inputs.DEB }}
         run: |

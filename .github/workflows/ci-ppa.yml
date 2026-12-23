@@ -48,6 +48,9 @@ jobs:
       version: ${{ steps.map.outputs.version }}
 
     steps:
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+
       - name: Map Ubuntu version to distro codename
         id: map
         env:

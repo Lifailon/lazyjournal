@@ -37,6 +37,9 @@ jobs:
           ref: main
           fetch-depth: 1
 
+      - name: Print Workflow Dispatch Inputs and Env Vars
+        uses: ./.github/actions/print-inputs
+
       - name: Install Go ${{ github.event.inputs.Version }}
         uses: actions/setup-go@v7
         with:
