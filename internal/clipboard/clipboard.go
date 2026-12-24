@@ -56,7 +56,21 @@ func initClipboard() {
 }
 
 func Copy(text string, logging bool) {
-	// Инициализация утилиты выполняется один раз за все время работы приложения
+	// В Windows используем нативное копирование в буфер обмена с помощью WinAPI
+	if runtime.GOOS == "windows" {
+		err := copyNative(text)
+		// Если ошибка выполнения, используем PowerShell
+		if err == nil {
+			if logging {
+				slog.Debug("Successfully copy to clipboard", "tool", "winapi")
+			}
+			return
+		}
+		if logging {
+			slog.Error("Failed to copy to clipboard", "tool", "winapi", "error", err)
+		}
+	}
+	// Инициализация внешней утилиты (выполняется один раз за все время работы приложения)
 	once.Do(initClipboard)
 	// Если путь не пустой, выполняем команду
 	if cachedPath != "" {
@@ -65,10 +79,13 @@ func Copy(text string, logging bool) {
 		out, err := cmd.CombinedOutput()
 		// Если нет ошибки выполнения, завершаем функцию
 		if err == nil {
+			if logging {
+				slog.Debug("Successfully copy to clipboard", "tool", cachedTool)
+			}
 			return
 		}
 		if logging {
-			slog.Debug("Failed to copy to clipboard", "tool", cachedTool, "path", cachedPath, "error", err, "output", strings.TrimSpace(string(out)))
+			slog.Error("Failed to copy to clipboard", "tool", cachedTool, "path", cachedPath, "error", err, "output", strings.TrimSpace(string(out)))
 		}
 	}
 	// Или выполняем копирование с помощью терминала
