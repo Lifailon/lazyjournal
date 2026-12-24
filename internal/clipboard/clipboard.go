@@ -1,6 +1,7 @@
 package clipboard
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -67,7 +68,11 @@ func Copy(text string, logging bool) {
 			return
 		}
 		if logging {
-			slog.Error("Failed to copy to clipboard", "tool", "winapi", "error", err)
+			slog.Error(
+				"Failed copy to clipboard",
+				"tool", "winapi",
+				"error", err,
+			)
 		}
 	}
 	// Инициализация внешней утилиты (выполняется один раз за все время работы приложения)
@@ -76,6 +81,14 @@ func Copy(text string, logging bool) {
 	if cachedPath != "" {
 		cmd := exec.Command(cachedPath, cachedArgs...)
 		cmd.Stdin = strings.NewReader(text)
+		// Логируем команду один раз перед выполнением (формат как в main.go)
+		if logging {
+			attrs := []any{
+				"action", "clipboard",
+				"command", fmt.Sprintf("%s %s", cachedPath, strings.Join(cachedArgs, " ")),
+			}
+			slog.Info("exec", attrs...)
+		}
 		out, err := cmd.CombinedOutput()
 		// Если нет ошибки выполнения, завершаем функцию
 		if err == nil {
@@ -85,7 +98,12 @@ func Copy(text string, logging bool) {
 			return
 		}
 		if logging {
-			slog.Error("Failed to copy to clipboard", "tool", cachedTool, "path", cachedPath, "error", err, "output", strings.TrimSpace(string(out)))
+			slog.Error(
+				"Failed copy to clipboard",
+				"tool", cachedTool,
+				"error", err, "output",
+				strings.TrimSpace(string(out)),
+			)
 		}
 	}
 	// Или выполняем копирование с помощью терминала
