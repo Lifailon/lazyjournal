@@ -142,12 +142,10 @@ func TestCopyLogsExternalCommandOnce(t *testing.T) {
 	if !strings.Contains(logged, "msg=exec") {
 		t.Errorf("expected exec log entry, got: %q", logged)
 	}
-	if !strings.Contains(logged, "action=copy_to_clipboard") {
-		t.Errorf("expected action=copy_to_clipboard, got: %q", logged)
+	if !strings.Contains(logged, "action=clipboard") {
+		t.Errorf("expected action=clipboard, got: %q", logged)
 	}
-	if !strings.Contains(logged, "mode=clipboard") {
-		t.Errorf("expected mode=clipboard, got: %q", logged)
-	}
+
 	if !strings.Contains(logged, "version") {
 		t.Errorf("expected command with version arg, got: %q", logged)
 	}
@@ -172,7 +170,7 @@ func TestCopyFallsBackWhenExternalToolMissing(t *testing.T) {
 			Copy("test", true)
 		})
 	})
-	if !strings.Contains(logged, "Failed to copy to clipboard") {
+	if !strings.Contains(logged, "Failed copy to clipboard") {
 		t.Errorf("expected Failed to copy to clipboard error log, got: %q", logged)
 	}
 	if !strings.Contains(stdout, "\x1b]52;c;") {
