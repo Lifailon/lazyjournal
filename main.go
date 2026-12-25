@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -36,6 +35,7 @@ import (
 	winUnicode "golang.org/x/text/encoding/unicode"
 	"gopkg.in/yaml.v3"
 
+	"github.com/Lifailon/lazyjournal/internal/clipboard"
 	"github.com/Lifailon/lazyjournal/internal/iouring"
 	"github.com/Lifailon/lazyjournal/internal/wevtapi"
 )
@@ -11219,21 +11219,6 @@ func (app *App) setSelectView(g *gocui.Gui, viewName string) error {
 	return err
 }
 
-// ---------------------------------------- Clipboard ----------------------------------------
-
-// Функция для копирования текста в буфер обмена с помощью ANSI-последовательности (#64)
-// \x1b]...\x07   - вызов OSC (Operating System Command), которую терминал перехватывает, вместо вывода на экран
-// 52             - номер команды, отвечающий за копирование в буфер обмена
-// c              - куда копированить (системный буфер обмена)
-// Текст кодируется в формат Base64, для безопасной передачи любых символы (переносы строк, UTF-8) через escape-последовательность
-func syscallClipboard(s string) {
-	if s == "" {
-		return
-	}
-	b64 := base64.StdEncoding.EncodeToString([]byte(s))
-	_, _ = fmt.Fprintf(os.Stdout, "\x1b]52;c;%s\x07", b64)
-}
-
 // Функция для получения видимых строк в окне отображения логов после фильтрации и до покраски
 func (app *App) getVisibleLogs(g *gocui.Gui, v *gocui.View) string {
 	app.logStateMutex.Lock()
@@ -11265,13 +11250,6 @@ func (app *App) getVisibleLogs(g *gocui.Gui, v *gocui.View) string {
 	return strings.Join(app.filteredLogLines[start:end], "\n")
 }
 
-func (app *App) copyToClipboard(g *gocui.Gui, v *gocui.View) error {
-	copyVisibleText := app.getVisibleLogs(g, v)
-	clearCopyText := clearANSI(copyVisibleText)
-	syscallClipboard(clearCopyText)
-	return nil
-}
-
 // Функция для очистки ANSI-символов покраски (искомые слова после фильтрации)
 func clearANSI(text string) string {
 	var b strings.Builder
@@ -11300,6 +11278,13 @@ func clearANSI(text string) string {
 		b.WriteByte(currentByte)
 	}
 	return b.String()
+}
+
+func (app *App) copyToClipboard(g *gocui.Gui, v *gocui.View) error {
+	copyVisibleText := app.getVisibleLogs(g, v)
+	clearCopyText := clearANSI(copyVisibleText)
+	clipboard.Copy(clearCopyText, app.logging)
+	return nil
 }
 
 // ---------------------------------------- Exit ----------------------------------------
