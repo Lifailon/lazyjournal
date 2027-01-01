@@ -106,7 +106,7 @@ jobs:
         id: golangci
         if: ${{ github.event.inputs.golangci == 'true' || github.event.inputs.Fix == 'true' }}
         continue-on-error: true
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v${{ github.event.inputs.Ver }}
           args: ./...
@@ -128,7 +128,7 @@ jobs:
       - name: Golangci linters check after auto-fix
         if: ${{ github.event.inputs.Fix == 'true' }}
         continue-on-error: true
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v${{ github.event.inputs.Ver }}
           args: ./...
